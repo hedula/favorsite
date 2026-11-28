@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { sendStudioMessage, type BootstrapState } from '@/core/protocol';
 import { IconSparkles } from '../studio/components/Icons';
+import { bootUiPrefs } from '@/core/ui-prefs';
 import '@/styles/theme.css';
+
+bootUiPrefs();
 
 function PopupApp() {
   const [state, setState] = useState<BootstrapState | null>(null);

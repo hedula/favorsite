@@ -36,6 +36,7 @@ import {
   type StudioResponse,
 } from '@/core/protocol';
 import { defaultStore } from '@/core/store';
+import { applyActionTarget, loadUiPrefs, normalizeUiPrefs, UI_PREFS_KEY, type ActionTarget } from '@/core/ui-prefs';
 import type { BookmarkApiAdapter, BookmarkMetadata, OrganizePlan, Snapshot } from '@/core/types';
 
 // Ephemeral guard ONLY to tell whether a 'running'/'restoring' job is live in THIS SW turn
@@ -103,6 +104,20 @@ async function openStudioTab(tab?: string): Promise<void> {
   const baseUrl = chrome.runtime.getURL('/studio.html');
   const targetUrl = tab ? `${baseUrl}#${tab}` : baseUrl;
   await chrome.tabs.create({ url: targetUrl });
+}
+
+async function routeToolbarAction(target?: ActionTarget): Promise<void> {
+  try {
+    const resolved = target ?? (await loadUiPrefs()).actionTarget;
+    await applyActionTarget(resolved, {
+      setPopup: (details) => chrome.action.setPopup(details),
+      setPanelBehavior: chrome.sidePanel?.setPanelBehavior
+        ? (behavior) => chrome.sidePanel.setPanelBehavior(behavior)
+        : undefined,
+    });
+  } catch (err) {
+    console.warn('[Favorsite] toolbar action routing failed', err);
+  }
 }
 
 async function handleStudioMessage(
@@ -648,6 +663,16 @@ async function handleStudioMessage(
 
 export default defineBackground(() => {
   setNativeToolHandler(executeMcpKnowledgeTool);
+  void routeToolbarAction();
+  // Fires only when the toolbar target is "studio" (no popup, side panel not bound to the click).
+  chrome.action.onClicked.addListener(() => {
+    void openStudioTab();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[UI_PREFS_KEY]) {
+      void routeToolbarAction(normalizeUiPrefs(changes[UI_PREFS_KEY].newValue).actionTarget);
+    }
+  });
   // Synchronous top-level event listener registration (MV3 Service Worker lifecycle rule)
   chrome.runtime.onInstalled.addListener(() => {
     void (async () => {

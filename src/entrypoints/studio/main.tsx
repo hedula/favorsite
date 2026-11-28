@@ -54,7 +54,10 @@ import { IconSearch, IconShield } from './components/Icons';
 import { InspectorPanel, type RightPaneMode } from './components/InspectorPanel';
 import { KnowledgeView } from './components/KnowledgeView';
 import { SettingsView } from './components/SettingsView';
+import { bootUiPrefs } from '@/core/ui-prefs';
 import '@/styles/theme.css';
+
+bootUiPrefs();
 
 type StudioTab = 'workspace' | 'knowledge' | 'history' | 'settings';
 type MobilePane = 'folders' | 'list' | 'inspector';

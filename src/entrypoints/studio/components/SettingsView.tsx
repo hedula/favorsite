@@ -3,6 +3,7 @@ import type { PromptApiStatus } from '@/core/prompt-api';
 import { sendStudioMessage } from '@/core/protocol';
 import { getBuildIdentity, type RuntimeStatus } from '@/core/runtime-status';
 import type { AiProviderPreference, AppSettings, BookmarkProjection } from '@/core/types';
+import { DEFAULT_UI_PREFS, applyUiPrefs, loadUiPrefs, saveUiPrefs, type UiPrefs } from '@/core/ui-prefs';
 import { McpSettings } from './McpSettings';
 import {
   IconHistory,
@@ -41,6 +42,44 @@ export function SettingsView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus | null>(null);
   const studioBuild = getBuildIdentity();
+  const [uiPrefs, setUiPrefs] = useState<UiPrefs>(DEFAULT_UI_PREFS);
+
+  useEffect(() => {
+    void loadUiPrefs().then(setUiPrefs);
+  }, []);
+
+  const updateUiPrefs = async (patch: Partial<UiPrefs>) => {
+    const next = { ...uiPrefs, ...patch };
+    setUiPrefs(next);
+    applyUiPrefs(next);
+    try {
+      await saveUiPrefs(next);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const renderChoices = <K extends keyof UiPrefs>(
+    key: K,
+    legend: string,
+    options: Array<{ value: UiPrefs[K]; label: string }>,
+  ) => (
+    <fieldset className="choice-group">
+      <legend>{legend}</legend>
+      {options.map((opt) => (
+        <label key={String(opt.value)} className="choice">
+          <input
+            type="radio"
+            name={`ui-${String(key)}`}
+            value={String(opt.value)}
+            checked={uiPrefs[key] === opt.value}
+            onChange={() => void updateUiPrefs({ [key]: opt.value } as Partial<UiPrefs>)}
+          />
+          {opt.label}
+        </label>
+      ))}
+    </fieldset>
+  );
 
   const refreshRuntimeStatus = async () => {
     try {
@@ -77,6 +116,25 @@ export function SettingsView({
           <span>{errorMsg}</span>
         </div>
       )}
+
+      <section className="section-box" aria-labelledby="settings-appearance">
+        <h2 id="settings-appearance" className="section-title">外觀與開啟方式</h2>
+        {renderChoices('theme', '主題', [
+          { value: 'system', label: '跟隨系統' },
+          { value: 'light', label: '淺色' },
+          { value: 'dark', label: '深色' },
+        ])}
+        {renderChoices('density', '清單密度', [
+          { value: 'comfortable', label: '舒適' },
+          { value: 'compact', label: '緊湊' },
+        ])}
+        {renderChoices('actionTarget', '點工具列圖示時開啟', [
+          { value: 'popup', label: '快速視窗' },
+          { value: 'sidepanel', label: '側邊欄' },
+          { value: 'studio', label: '全頁工作台' },
+        ])}
+        <p className="wf-muted" style={{ margin: 0 }}>只存在這台裝置，不會同步。</p>
+      </section>
 
       <section className="section-box" aria-label="版本與本機模型">
         <div className="section-header">

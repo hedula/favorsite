@@ -147,6 +147,7 @@ export function BookmarkList({
   onDeleteDuplicates,
 }: BookmarkListProps) {
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
+  const [dragSourceId, setDragSourceId] = useState<string | null>(null);
   const [movePickerNodeId, setMovePickerNodeId] = useState<string | null>(null);
   const [batchDestFolderId, setBatchDestFolderId] = useState<string>('');
   const hasExactDuplicates = duplicateGroups.some((group) => group.kind === 'exact');
@@ -207,12 +208,14 @@ export function BookmarkList({
     return (
       <li
         key={item.nodeId}
-        className={`bookmark-row ${isActive ? 'active' : ''} ${dragOverRowId === item.nodeId ? 'drag-over' : ''}`}
+        className={`bookmark-row ${isActive ? 'active' : ''} ${dragOverRowId === item.nodeId ? 'drag-over' : ''} ${dragSourceId === item.nodeId ? 'drag-source' : ''}`}
         draggable={item.writable}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/favorsite-node-id', item.nodeId);
           e.dataTransfer.effectAllowed = 'move';
+          setDragSourceId(item.nodeId);
         }}
+        onDragEnd={() => setDragSourceId(null)}
         onDragOver={(e) => {
           if (!canReorderHere) return;
           e.preventDefault();
@@ -236,7 +239,7 @@ export function BookmarkList({
             type="checkbox"
             aria-label={`選取 ${item.title || item.url}`}
             checked={isSelected}
-            style={{ marginTop: 10 }}
+            style={{ marginTop: 6 }}
             onChange={(e) =>
               onToggleSelect(
                 item.nodeId,
@@ -453,7 +456,7 @@ export function BookmarkList({
             </button>
             <button
               type="button"
-              className="sm primary"
+              className="sm"
               onClick={onStartOrganize}
             >
               <IconSparkles size={14} />

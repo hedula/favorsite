@@ -2,7 +2,7 @@
 
 用於開發人員資訊主頁 →「隱私權」分頁。每個欄位的英文段落可直接貼上（皆在 1000 字元以內），中文段落是給你自己核對用的。
 
-對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting`，`optional_host_permissions: https://*/*, http://*/*`。
+對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting, storage, sidePanel`，`optional_host_permissions: https://*/*, http://*/*`。
 
 ---
 
@@ -23,6 +23,22 @@ Core function. Favorsite reads the user's bookmark tree to display, search, and 
 ```
 
 中文：核心功能。讀取書籤樹以顯示、搜尋與分類；只有在使用者看過差異預覽並按下「套用」後才寫入變更。每次變更都會先存本機快照，可以復原。書籤資料不會離開裝置。
+
+## storage
+
+```text
+Stores this device's interface preferences only: light/dark theme, list density, and whether the toolbar icon opens the popup, the side panel, or the full-page studio. Kept in chrome.storage.local, never synced, and contains no bookmark data or browsing data.
+```
+
+中文：只保存這台裝置的介面偏好：淺色／深色主題、清單密度，以及工具列圖示要開啟快速視窗、側邊欄還是全頁工作台。存在 chrome.storage.local，不同步，不含書籤或瀏覽資料。
+
+## sidePanel
+
+```text
+Provides an optional side panel so the user can search bookmarks, bookmark the current page into a chosen folder, and jump to the full studio while browsing. It opens only when the user chooses it (toolbar icon set to "side panel" in Settings, or Chrome's side panel menu). It reads the current tab's title and URL only while activeTab access is granted, and sends nothing off the device.
+```
+
+中文：提供選用的側邊欄，讓使用者邊瀏覽邊搜尋書籤、把目前頁面加入指定資料夾，或跳到全頁工作台。只在使用者選擇時開啟（在設定把工具列圖示設為「側邊欄」，或從 Chrome 側邊欄選單）。只在 activeTab 授權期間讀取目前分頁的標題與網址，不會傳出裝置。
 
 ## activeTab
 

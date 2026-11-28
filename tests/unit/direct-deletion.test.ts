@@ -28,6 +28,9 @@ async function setupWorker(legacy = false) {
       onRemoved: event,
       onChildrenReordered: event,
     }),
+    action: { onClicked: event, setPopup: async () => {} },
+    sidePanel: { setPanelBehavior: async () => {} },
+    storage: { local: { get: async () => ({}), set: async () => {} }, onChanged: event },
     runtime: {
       id: 'test-extension',
       getURL: (path: string) => origin + path,
