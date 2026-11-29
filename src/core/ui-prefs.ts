@@ -9,11 +9,15 @@
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type DensityPreference = 'comfortable' | 'compact';
 export type ActionTarget = 'popup' | 'sidepanel' | 'studio';
+export type BookmarkView = 'list' | 'grid';
 
 export interface UiPrefs {
   theme: ThemePreference;
   density: DensityPreference;
   actionTarget: ActionTarget;
+  bookmarkView: BookmarkView;
+  /** Take a screenshot of the visible tab when it is bookmarked (needs activeTab or host access). */
+  captureOnBookmark: boolean;
 }
 
 export const UI_PREFS_KEY = 'favorsite.uiPrefs';
@@ -24,11 +28,14 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   theme: 'system',
   density: 'comfortable',
   actionTarget: 'popup',
+  bookmarkView: 'list',
+  captureOnBookmark: true,
 };
 
 const THEMES: readonly ThemePreference[] = ['system', 'light', 'dark'];
 const DENSITIES: readonly DensityPreference[] = ['comfortable', 'compact'];
 const TARGETS: readonly ActionTarget[] = ['popup', 'sidepanel', 'studio'];
+const VIEWS: readonly BookmarkView[] = ['list', 'grid'];
 
 export function normalizeUiPrefs(value: unknown): UiPrefs {
   const raw = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof UiPrefs, unknown>>;
@@ -40,6 +47,11 @@ export function normalizeUiPrefs(value: unknown): UiPrefs {
     actionTarget: TARGETS.includes(raw.actionTarget as ActionTarget)
       ? (raw.actionTarget as ActionTarget)
       : DEFAULT_UI_PREFS.actionTarget,
+    bookmarkView: VIEWS.includes(raw.bookmarkView as BookmarkView)
+      ? (raw.bookmarkView as BookmarkView)
+      : DEFAULT_UI_PREFS.bookmarkView,
+    captureOnBookmark:
+      typeof raw.captureOnBookmark === 'boolean' ? raw.captureOnBookmark : DEFAULT_UI_PREFS.captureOnBookmark,
   };
 }
 

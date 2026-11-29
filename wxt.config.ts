@@ -55,7 +55,7 @@ export default defineConfig({
       'Local-first bookmark studio: organize Chrome bookmarks with on-device AI, offline rules, and reversible batch actions.',
     version: packageJson.version,
     minimum_chrome_version: '134',
-    permissions: ['bookmarks', 'nativeMessaging', 'offscreen', 'activeTab', 'scripting', 'storage', 'sidePanel'],
+    permissions: ['bookmarks', 'nativeMessaging', 'offscreen', 'activeTab', 'scripting', 'storage', 'sidePanel', 'favicon'],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },

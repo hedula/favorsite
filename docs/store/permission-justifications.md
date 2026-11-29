@@ -2,7 +2,7 @@
 
 用於開發人員資訊主頁 →「隱私權」分頁。每個欄位的英文段落可直接貼上（皆在 1000 字元以內），中文段落是給你自己核對用的。
 
-對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting, storage, sidePanel`，`optional_host_permissions: https://*/*, http://*/*`。
+對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting, storage, sidePanel, favicon`，`optional_host_permissions: https://*/*, http://*/*`。
 
 ---
 
@@ -27,10 +27,10 @@ Core function. Favorsite reads the user's bookmark tree to display, search, and 
 ## storage
 
 ```text
-Stores this device's interface preferences only: light/dark theme, list density, and whether the toolbar icon opens the popup, the side panel, or the full-page studio. Kept in chrome.storage.local, never synced, and contains no bookmark data or browsing data.
+Stores this device's interface preferences only: light/dark theme, list density, list or grid view, whether to take a screenshot when bookmarking, and whether the toolbar icon opens the popup, the side panel, or the full-page studio. Kept in chrome.storage.local, never synced, and contains no bookmark data or browsing data.
 ```
 
-中文：只保存這台裝置的介面偏好：淺色／深色主題、清單密度，以及工具列圖示要開啟快速視窗、側邊欄還是全頁工作台。存在 chrome.storage.local，不同步，不含書籤或瀏覽資料。
+中文：只保存這台裝置的介面偏好：淺色／深色主題、清單密度、清單或格狀檢視、加入書籤時是否擷取截圖，以及工具列圖示要開啟快速視窗、側邊欄還是全頁工作台。存在 chrome.storage.local，不同步，不含書籤或瀏覽資料。
 
 ## sidePanel
 
@@ -43,10 +43,18 @@ Provides an optional side panel so the user can search bookmarks, bookmark the c
 ## activeTab
 
 ```text
-Used only when the user clicks "Capture this page" in the popup. It grants temporary access to the current tab so Favorsite can read that page's URL and visible text and save it to the user's local knowledge base. No other tab is accessed, and nothing runs in the background.
+Used only on a tab where the user has clicked the Favorsite toolbar icon. It grants temporary access to that tab so Favorsite can (1) read the page's URL and visible text when the user clicks "Capture this page" and save it to the local knowledge base, and (2) take a screenshot of the visible area with tabs.captureVisibleTab when the user clicks "Take screenshot" or bookmarks that page, stored as a small local thumbnail for the bookmark grid. The screenshot setting can be turned off. No other tab is accessed and nothing is uploaded.
 ```
 
-中文：只在使用者於彈出視窗按「收錄本文」時使用，暫時取得目前分頁的網址與可見文字，存進本機知識庫。不存取其他分頁，也不在背景執行。
+中文：只用在使用者按過 Favorsite 圖示的分頁，暫時取得該分頁的存取權：(1) 按「收錄本文」時讀取網址與可見文字，存進本機知識庫；(2) 按「擷取截圖」或把該頁加入書籤時，用 tabs.captureVisibleTab 擷取可見區域，縮成小圖存在本機，供格狀檢視使用。截圖可在設定關閉。不存取其他分頁，也不上傳。
+
+## favicon
+
+```text
+Shows each site's icon on bookmarks that have no screenshot yet, using Chrome's built-in favicon cache (chrome-extension://<id>/_favicon/). No network request is made by Favorsite and no data leaves the device.
+```
+
+中文：在還沒有截圖的書籤上顯示網站圖示，使用 Chrome 內建的網站圖示快取。Favorsite 不會因此發出網路請求，資料不會離開裝置。
 
 ## scripting
 

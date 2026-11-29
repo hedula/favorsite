@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { sendStudioMessage, type BootstrapState } from '@/core/protocol';
 import type { BookmarkProjection } from '@/core/types';
 import { bootUiPrefs } from '@/core/ui-prefs';
+import { formatBytes } from '@/core/thumbnails';
 import { IconBookmark, IconSearch, IconSparkles } from '../studio/components/Icons';
+import { BookmarkThumb, useThumbnails } from '../studio/components/Thumbnails';
 import '@/styles/theme.css';
 
 bootUiPrefs();
@@ -20,6 +22,14 @@ const MAX_RESULTS = 30;
 
 function isBookmarkableUrl(url: string | undefined): url is string {
   return !!url && /^https?:\/\//i.test(url);
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
 }
 
 function searchProjections(projections: BookmarkProjection[], query: string): BookmarkProjection[] {
@@ -100,6 +110,9 @@ function SidePanelApp() {
     [page, state],
   );
 
+  const pageThumbs = useThumbnails(isBookmarkableUrl(page?.url) ? [page.url] : []);
+  const pageThumb = page?.url ? pageThumbs.get(page.url) : undefined;
+
   const results = useMemo(() => searchProjections(state?.projections ?? [], query), [state, query]);
 
   const openStudio = async (tab?: StudioTab) => {
@@ -136,6 +149,21 @@ function SidePanelApp() {
       setMessage(`已${result.created ? '收錄' : '更新'}「${result.source.title}」，共 ${result.source.chunkCount} 段。`);
     } catch (err) {
       setMessage('');
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const captureScreenshot = async () => {
+    if (page?.tabId === undefined) return;
+    setBusy(true);
+    setError(null);
+    setMessage('');
+    try {
+      const result = await sendStudioMessage({ type: 'CAPTURE_THUMBNAIL', payload: { tabId: page.tabId } });
+      setMessage(`已擷取截圖（${formatBytes(result.bytes)}）。`);
+    } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
@@ -182,6 +210,11 @@ function SidePanelApp() {
         {!page && <p className="wf-muted sp-flush">讀取目前分頁中…</p>}
         {page && (
           <div className="sp-page">
+            {isBookmarkableUrl(page.url) && (
+              <div className="sp-thumb">
+                <BookmarkThumb url={page.url} domain={hostnameOf(page.url)} thumb={pageThumb} />
+              </div>
+            )}
             <div className="sp-page-title">{page.title || '（沒有標題）'}</div>
             {page.url ? (
               <div className="wf-mono wf-muted sp-url">{page.url}</div>
@@ -215,6 +248,13 @@ function SidePanelApp() {
           </button>
           <button type="button" disabled={busy || page?.tabId === undefined} onClick={() => void capturePage()}>
             收錄本文
+          </button>
+          <button
+            type="button"
+            disabled={busy || !isBookmarkableUrl(page?.url)}
+            onClick={() => void captureScreenshot()}
+          >
+            {pageThumb ? '重新擷取截圖' : '擷取截圖'}
           </button>
         </div>
       </section>

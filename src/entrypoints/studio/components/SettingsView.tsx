@@ -3,6 +3,7 @@ import type { PromptApiStatus } from '@/core/prompt-api';
 import { sendStudioMessage } from '@/core/protocol';
 import { getBuildIdentity, type RuntimeStatus } from '@/core/runtime-status';
 import type { AiProviderPreference, AppSettings, BookmarkProjection } from '@/core/types';
+import { DEFAULT_THUMB_QUOTA_BYTES, defaultThumbnailStore, formatBytes, type ThumbnailUsage } from '@/core/thumbnails';
 import { DEFAULT_UI_PREFS, applyUiPrefs, loadUiPrefs, saveUiPrefs, type UiPrefs } from '@/core/ui-prefs';
 import { McpSettings } from './McpSettings';
 import {
@@ -44,9 +45,26 @@ export function SettingsView({
   const studioBuild = getBuildIdentity();
   const [uiPrefs, setUiPrefs] = useState<UiPrefs>(DEFAULT_UI_PREFS);
 
+  const [thumbUsage, setThumbUsage] = useState<ThumbnailUsage | null>(null);
+
+  const refreshThumbUsage = () =>
+    void defaultThumbnailStore.usage().then(setThumbUsage).catch(() => setThumbUsage(null));
+
   useEffect(() => {
     void loadUiPrefs().then(setUiPrefs);
+    refreshThumbUsage();
   }, []);
+
+  const clearThumbnails = async () => {
+    if (!window.confirm('要刪除這台裝置上所有書籤截圖嗎？書籤本身不受影響，但截圖無法復原。')) return;
+    try {
+      await defaultThumbnailStore.clear();
+      setStatusMsg('已清除所有截圖。');
+      refreshThumbUsage();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const updateUiPrefs = async (patch: Partial<UiPrefs>) => {
     const next = { ...uiPrefs, ...patch };
@@ -134,6 +152,32 @@ export function SettingsView({
           { value: 'studio', label: '全頁工作台' },
         ])}
         <p className="wf-muted" style={{ margin: 0 }}>只存在這台裝置，不會同步。</p>
+      </section>
+
+      <section className="section-box" aria-labelledby="settings-screenshots">
+        <h2 id="settings-screenshots" className="section-title">截圖預覽</h2>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={uiPrefs.captureOnBookmark}
+            onChange={(e) => void updateUiPrefs({ captureOnBookmark: e.target.checked })}
+          />
+          加入書籤時擷取目前網頁的截圖
+        </label>
+        <p className="wf-muted" style={{ margin: 0 }}>
+          只在你按過 Favorsite 圖示的分頁上有效；用 Chrome 星號收藏、且沒有授權該網站時會略過。截圖縮成 480px
+          寬存在本機，不會上傳。
+        </p>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="wf-muted" aria-live="polite">
+            {thumbUsage
+              ? `${thumbUsage.count} 張，${formatBytes(thumbUsage.bytes)}／上限 ${formatBytes(DEFAULT_THUMB_QUOTA_BYTES)}（超過時先清最久沒看的）`
+              : '讀取用量中…'}
+          </span>
+          <button type="button" className="sm danger" disabled={!thumbUsage?.count} onClick={() => void clearThumbnails()}>
+            清除所有截圖
+          </button>
+        </div>
       </section>
 
       <section className="section-box" aria-label="版本與本機模型">

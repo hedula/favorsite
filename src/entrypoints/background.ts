@@ -36,6 +36,7 @@ import {
   type StudioResponse,
 } from '@/core/protocol';
 import { defaultStore } from '@/core/store';
+import { defaultThumbnailStore, encodeThumbnail, isCapturableUrl, THUMBNAILS_CHANGED } from '@/core/thumbnails';
 import { applyActionTarget, loadUiPrefs, normalizeUiPrefs, UI_PREFS_KEY, type ActionTarget } from '@/core/ui-prefs';
 import type { BookmarkApiAdapter, BookmarkMetadata, OrganizePlan, Snapshot } from '@/core/types';
 
@@ -117,6 +118,38 @@ async function routeToolbarAction(target?: ActionTarget): Promise<void> {
     });
   } catch (err) {
     console.warn('[Favorsite] toolbar action routing failed', err);
+  }
+}
+
+/**
+ * Screenshots the visible area of an active tab and stores a 480px WebP thumbnail.
+ * captureVisibleTab needs activeTab (the user invoked Favorsite on this tab) or host access.
+ */
+async function captureTabThumbnail(tabId: number) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab.active) throw new Error('只能擷取目前顯示中的分頁。');
+  if (!isCapturableUrl(tab.url)) {
+    throw new Error('無法讀取這個分頁的網址。請在該分頁按一下 Favorsite 圖示後再擷取（僅支援 http/https 網頁）。');
+  }
+  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 90 });
+  const encoded = await encodeThumbnail(await (await fetch(dataUrl)).blob());
+  const now = Date.now();
+  const { evicted } = await defaultThumbnailStore.put({ url: tab.url, ...encoded, capturedAt: now, lastViewedAt: now });
+  chrome.runtime.sendMessage({ type: THUMBNAILS_CHANGED, url: tab.url }).catch(() => {});
+  return { url: tab.url, bytes: encoded.bytes, width: encoded.width, height: encoded.height, evicted };
+}
+
+/** Best effort: when the bookmarked URL is the page on screen, keep a screenshot of it. */
+async function captureOnBookmarkCreated(url: string | undefined): Promise<void> {
+  if (!isCapturableUrl(url)) return;
+  try {
+    if (!(await loadUiPrefs()).captureOnBookmark) return;
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id === undefined || tab.url !== url) return;
+    await captureTabThumbnail(tab.id);
+  } catch (err) {
+    // Expected when Favorsite has no activeTab grant on that tab (e.g. bookmarked with Chrome's star).
+    console.debug('[Favorsite] screenshot on bookmark skipped', err);
   }
 }
 
@@ -651,6 +684,10 @@ async function handleStudioMessage(
       return { ok: true, data: job };
     }
 
+    case 'CAPTURE_THUMBNAIL': {
+      return { ok: true, data: await captureTabThumbnail(message.payload.tabId) };
+    }
+
     case 'OPEN_STUDIO': {
       await openStudioTab(message.payload?.tab);
       return { ok: true, data: { opened: true } };
@@ -700,8 +737,9 @@ export default defineBackground(() => {
     })();
   });
 
-  chrome.bookmarks.onCreated.addListener(() => {
+  chrome.bookmarks.onCreated.addListener((_id, node) => {
     void notifyBookmarkChange('chrome_created');
+    void captureOnBookmarkCreated(node?.url);
   });
   chrome.bookmarks.onChanged.addListener(() => {
     void notifyBookmarkChange('chrome_changed');
@@ -731,7 +769,7 @@ export default defineBackground(() => {
 
     // Ignore internal broadcast notifications
     if (message.type === 'BOOKMARKS_CHANGED' || message.type === 'KNOWLEDGE_CHANGED' ||
-      message.type === 'KNOWLEDGE_PROGRESS' ||
+      message.type === 'KNOWLEDGE_PROGRESS' || message.type === THUMBNAILS_CHANGED ||
       message.type === 'FAVORSITE_OFFSCREEN') {
       return false;
     }

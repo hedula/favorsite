@@ -135,6 +135,10 @@ export type StudioMessage =
       payload: { scope: PlanScope };
     }
   | {
+      type: 'CAPTURE_THUMBNAIL';
+      payload: { tabId: number };
+    }
+  | {
       type: 'OPEN_STUDIO';
       payload?: { tab?: 'workspace' | 'organize' | 'history' | 'settings' | 'knowledge' };
     };
@@ -293,6 +297,8 @@ export function validateStudioMessage(message: unknown): string | null {
     case 'DELETE_DUPLICATES':
     case 'CREATE_DUPLICATE_PLAN':
       return isObj(p) && isValidScope(p.scope) ? null : bad;
+    case 'CAPTURE_THUMBNAIL':
+      return isObj(p) && typeof p.tabId === 'number' && Number.isInteger(p.tabId) && p.tabId >= 0 ? null : bad;
     default:
       return UNKNOWN_STUDIO_MESSAGE;
   }
@@ -324,6 +330,7 @@ export type MessageResponseMap = KnowledgeResponseMap & {
   CREATE_DEAD_LINK_PLAN: OrganizePlan;
   CREATE_DUPLICATE_PLAN: OrganizePlan;
   DELETE_DUPLICATES: ExecutionJob | null;
+  CAPTURE_THUMBNAIL: { url: string; bytes: number; width: number; height: number; evicted: number };
   OPEN_STUDIO: { opened: boolean };
 };
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   BookmarkMetadata,
   BookmarkProjection,
@@ -6,6 +6,8 @@ import type {
   LinkCheckRecord,
 } from '@/core/types';
 import { isLinkCheckCurrent } from '@/core/link-checker';
+import { loadUiPrefs, saveUiPrefs, type BookmarkView } from '@/core/ui-prefs';
+import { BookmarkThumb, PreviewDialog, useThumbnails } from './Thumbnails';
 import type { SmartViewType } from './FolderTree';
 import { IconDownload, IconFolder, IconGlobe, IconLinkOff, IconSparkles } from './Icons';
 
@@ -150,6 +152,37 @@ export function BookmarkList({
   const [dragSourceId, setDragSourceId] = useState<string | null>(null);
   const [movePickerNodeId, setMovePickerNodeId] = useState<string | null>(null);
   const [batchDestFolderId, setBatchDestFolderId] = useState<string>('');
+  const [view, setView] = useState<BookmarkView>('list');
+  const [previewId, setPreviewId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadUiPrefs().then((prefs) => setView(prefs.bookmarkView)).catch(() => {});
+  }, []);
+
+  const changeView = (next: BookmarkView) => {
+    setView(next);
+    void loadUiPrefs()
+      .then((prefs) => saveUiPrefs({ ...prefs, bookmarkView: next }))
+      .catch(() => {});
+  };
+
+  const previewable = useMemo(() => items.filter((item) => !item.isFolder && item.url), [items]);
+  const showGrid = view === 'grid' && smartView !== 'duplicates';
+  const gridUrls = useMemo(
+    () => (showGrid ? previewable.map((item) => item.url!) : []),
+    [showGrid, previewable],
+  );
+  const thumbs = useThumbnails(gridUrls);
+
+  /** Space on a bookmark title opens the preview (WCAG: the title stays a normal button). */
+  const handlePreviewKey = (e: React.KeyboardEvent) => {
+    if (e.key !== ' ' || e.repeat) return;
+    const id = (e.target as HTMLElement).dataset?.previewId;
+    if (!id) return;
+    e.preventDefault();
+    setPreviewId(id);
+  };
+
   const hasExactDuplicates = duplicateGroups.some((group) => group.kind === 'exact');
   /**
    * Element ids to try (in order) once the list has re-rendered after a move. Moving a
@@ -259,6 +292,8 @@ export function BookmarkList({
               id={`row-title-${item.nodeId}`}
               type="button"
               className="bookmark-title-btn"
+              data-preview-id={!item.isFolder && item.url ? item.nodeId : undefined}
+              aria-keyshortcuts={!item.isFolder && item.url ? 'Space' : undefined}
               onClick={() => onActivateNode(item.nodeId)}
             >
               {item.isFolder ? item.title : item.title || '(無標題)'}
@@ -333,6 +368,16 @@ export function BookmarkList({
           )}
 
           <div className="bookmark-row-actions">
+            {!item.isFolder && item.url && (
+              <button
+                type="button"
+                className="sm"
+                aria-label={`預覽 ${item.title || item.url}`}
+                onClick={() => setPreviewId(item.nodeId)}
+              >
+                預覽
+              </button>
+            )}
             {canReorderHere && item.writable && (
               <>
                 <button
@@ -408,6 +453,74 @@ export function BookmarkList({
     );
   };
 
+  const renderCard = (item: BookmarkProjection) => {
+    const meta = metadataByNodeId.get(item.nodeId);
+    const tags = meta?.tags ?? [];
+    const isSelected = selectedIds.has(item.nodeId);
+    const isActive = activeNodeId === item.nodeId;
+    const canPreview = !item.isFolder && !!item.url;
+    return (
+      <li
+        key={item.nodeId}
+        className={`bookmark-card ${isActive ? 'active' : ''} ${dragSourceId === item.nodeId ? 'drag-source' : ''}`}
+        draggable={item.writable}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/favorsite-node-id', item.nodeId);
+          e.dataTransfer.effectAllowed = 'move';
+          setDragSourceId(item.nodeId);
+        }}
+        onDragEnd={() => setDragSourceId(null)}
+      >
+        {canPreview ? (
+          <button
+            type="button"
+            className="bookmark-card-thumb"
+            tabIndex={-1}
+            aria-label={`預覽 ${item.title || item.url}`}
+            onClick={() => setPreviewId(item.nodeId)}
+          >
+            <BookmarkThumb url={item.url} domain={item.domain} thumb={thumbs.get(item.url!)} />
+          </button>
+        ) : (
+          <div className="bookmark-card-thumb folder" aria-hidden="true">
+            <IconFolder size={28} />
+          </div>
+        )}
+        <div className="bookmark-card-body">
+          {!item.isFolder && (
+            <input
+              type="checkbox"
+              aria-label={`選取 ${item.title || item.url}`}
+              checked={isSelected}
+              style={{ marginTop: 3 }}
+              onChange={(e) => onToggleSelect(item.nodeId, (e.nativeEvent as MouseEvent).shiftKey === true)}
+            />
+          )}
+          <div className="bookmark-card-text">
+            <button
+              id={`row-title-${item.nodeId}`}
+              type="button"
+              className="bookmark-title-btn"
+              data-preview-id={canPreview ? item.nodeId : undefined}
+              aria-keyshortcuts={canPreview ? 'Space' : undefined}
+              onClick={() => onActivateNode(item.nodeId)}
+            >
+              {item.isFolder ? item.title : item.title || '(無標題)'}
+            </button>
+            <div className="bookmark-card-meta">
+              {item.domain && <span className="bookmark-domain">{item.domain}</span>}
+              {!item.writable && <span className="wf-badge warn">唯讀</span>}
+              {!item.isFolder && isLinkCheckCurrent(meta?.linkCheck, item.url) && renderLinkBadge(meta?.linkCheck)}
+              {tags.map((tag) => (
+                <span key={tag} className="wf-badge primary">#{tag}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
   return (
     <>
       <div className="list-toolbar">
@@ -421,6 +534,16 @@ export function BookmarkList({
             </span>
           </h2>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {smartView !== 'duplicates' && (
+              <div className="view-toggle" role="group" aria-label="檢視方式">
+                <button type="button" className="sm" aria-pressed={view === 'list'} onClick={() => changeView('list')}>
+                  清單
+                </button>
+                <button type="button" className="sm" aria-pressed={view === 'grid'} onClick={() => changeView('grid')}>
+                  格狀
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="sm"
@@ -555,16 +678,29 @@ export function BookmarkList({
             ))
           )}
         </div>
-      ) : (
+      ) : items.length === 0 ? (
         <ul className="bookmark-list" aria-label="書籤列表">
-          {items.length === 0 ? (
-            <li style={{ padding: 20 }} className="wf-muted">
-              此檢視目前沒有書籤項目。
-            </li>
-          ) : (
-            items.map((item, idx) => renderRow(item, idx, items))
-          )}
+          <li style={{ padding: 20 }} className="wf-muted">
+            此檢視目前沒有書籤項目。
+          </li>
         </ul>
+      ) : showGrid ? (
+        <ul className="bookmark-grid" aria-label="書籤格狀檢視" onKeyDown={handlePreviewKey}>
+          {items.map((item) => renderCard(item))}
+        </ul>
+      ) : (
+        <ul className="bookmark-list" aria-label="書籤列表" onKeyDown={handlePreviewKey}>
+          {items.map((item, idx) => renderRow(item, idx, items))}
+        </ul>
+      )}
+
+      {previewId && (
+        <PreviewDialog
+          items={previewable}
+          nodeId={previewId}
+          onNavigate={setPreviewId}
+          onClose={() => setPreviewId(null)}
+        />
       )}
     </>
   );

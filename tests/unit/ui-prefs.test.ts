@@ -4,11 +4,16 @@ import { applyActionTarget, applyUiPrefs, DEFAULT_UI_PREFS, normalizeUiPrefs, PO
 describe('ui prefs', () => {
   it('falls back to defaults for missing or unknown values', () => {
     expect(normalizeUiPrefs(undefined)).toEqual(DEFAULT_UI_PREFS);
-    expect(normalizeUiPrefs({ theme: 'neon', density: 'compact', actionTarget: 'tab' })).toEqual({
+    expect(
+      normalizeUiPrefs({ theme: 'neon', density: 'compact', actionTarget: 'tab', bookmarkView: 'grid', captureOnBookmark: 'yes' }),
+    ).toEqual({
       theme: 'system',
       density: 'compact',
       actionTarget: 'popup',
+      bookmarkView: 'grid',
+      captureOnBookmark: true,
     });
+    expect(normalizeUiPrefs({ captureOnBookmark: false }).captureOnBookmark).toBe(false);
   });
 
   it('removes data-theme for system so the media query decides', () => {

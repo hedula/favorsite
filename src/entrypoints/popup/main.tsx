@@ -58,6 +58,22 @@ function PopupApp() {
     }
   };
 
+  const captureScreenshot = async () => {
+    setCaptureBusy(true);
+    setError(null);
+    setCaptureMessage('');
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id === undefined) throw new Error('請先開啟要擷取的網頁。');
+      await sendStudioMessage({ type: 'CAPTURE_THUMBNAIL', payload: { tabId: tab.id } });
+      setCaptureMessage('已擷取這個網頁的截圖，在工作台的格狀檢視可以看到。');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCaptureBusy(false);
+    }
+  };
+
   return (
     <main className="popup-shell">
       <header className="popup-header">
@@ -133,7 +149,10 @@ function PopupApp() {
 
           <div className="popup-actions">
             <button type="button" className="tonal" disabled={captureBusy} onClick={() => void capturePage()}>
-              {captureBusy ? '正在收錄…' : '收錄本文'}
+              {captureBusy ? '處理中…' : '收錄本文'}
+            </button>
+            <button type="button" className="surface-btn" disabled={captureBusy} onClick={() => void captureScreenshot()}>
+              擷取截圖
             </button>
             <button type="button" className="surface-btn" onClick={() => void openStudio('knowledge')}>開啟書籤知識庫</button>
             <button
