@@ -1,6 +1,6 @@
 # Favorsite 隱私權政策 / Privacy Policy
 
-生效日期 / Effective date：2026-11-29
+生效日期 / Effective date：2026-11-30
 適用版本 / Applies to：Favorsite Chrome 擴充功能 0.2.0 以後版本
 
 ---
@@ -20,6 +20,7 @@ Favorsite 是在本機運作的書籤整理工具。**我們沒有伺服器，�
 | 你主動「收錄本文」的網頁正文（標題、網址、可見文字段落） | 建立個人知識庫，供搜尋、問答與引用 | 本機 IndexedDB |
 | 設定與 MCP 連線授權（只存權杖的 SHA-256 雜湊值） | 記住偏好、驗證本機 AI 客戶端 | 本機 IndexedDB |
 | 通用 AI API 的端點、模型名稱與你填寫的 API 金鑰 | 連到你指定的 AI 服務 | `chrome.storage`；金鑰預設只保留到瀏覽階段結束，不同步，在磁碟上未加密 |
+| 你從右鍵選單選的連結網址與選取的文字 | 在側邊欄顯示待收藏的連結 | `chrome.storage.session`，最多 10 分鐘，收藏或取消後即刪除 |
 
 Favorsite 不讀取瀏覽紀錄、Cookie、密碼、表單內容或付款資訊。只有在你按下「收錄本文」時，才會讀取當下那一個分頁的可見文字。
 
@@ -94,6 +95,7 @@ Favorsite is a bookmark organizer that runs locally in your browser. **We operat
 | Page text you explicitly save with "Capture this page" (title, URL, visible text) | Your personal knowledge base for search, Q&A, and citations | Local IndexedDB |
 | Settings and MCP connection grants (only a SHA-256 hash of each token is stored) | Remembering preferences; authenticating local AI clients | Local IndexedDB |
 | Generic AI API endpoint, model name, and the API key you enter | Connecting to the AI service you chose | `chrome.storage`; the key is kept for the browsing session by default, never synced, and not encrypted on disk |
+| A link URL (and any text you selected) you pick from the right-click menu | Showing the link to save in the side panel | `chrome.storage.session`, for at most 10 minutes, deleted once saved or dismissed |
 
 Favorsite does not read your browsing history, cookies, passwords, form data, or payment information. It reads the visible text of a single tab only when you click "Capture this page".
 

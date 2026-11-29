@@ -4,6 +4,7 @@ import { sendStudioMessage, type BootstrapState } from '@/core/protocol';
 import type { BookmarkProjection } from '@/core/types';
 import { bootUiPrefs } from '@/core/ui-prefs';
 import { formatBytes } from '@/core/thumbnails';
+import { normalizePendingLink, PENDING_LINK_KEY, type PendingLink } from '@/core/entry-shortcuts';
 import { IconBookmark, IconSearch, IconSparkles } from '../studio/components/Icons';
 import { BookmarkThumb, useThumbnails } from '../studio/components/Thumbnails';
 import '@/styles/theme.css';
@@ -46,7 +47,10 @@ function searchProjections(projections: BookmarkProjection[], query: string): Bo
 
 function SidePanelApp() {
   const [state, setState] = useState<BootstrapState | null>(null);
-  const [page, setPage] = useState<CurrentPage | null>(null);
+  const [tabPage, setPage] = useState<CurrentPage | null>(null);
+  const [pendingLink, setPendingLink] = useState<PendingLink | null>(null);
+  // A link chosen from the right-click menu takes the place of the current page until saved or dismissed.
+  const page: CurrentPage | null = pendingLink ? { title: pendingLink.title, url: pendingLink.url } : tabPage;
   const [folderId, setFolderId] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,6 +74,25 @@ function SidePanelApp() {
       setPage(null);
     }
   }, []);
+
+  useEffect(() => {
+    const read = () =>
+      chrome.storage.session
+        .get(PENDING_LINK_KEY)
+        .then((v) => setPendingLink(normalizePendingLink(v[PENDING_LINK_KEY])))
+        .catch(() => setPendingLink(null));
+    void read();
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session' && changes[PENDING_LINK_KEY]) void read();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, []);
+
+  const dismissPendingLink = () => {
+    setPendingLink(null);
+    void chrome.storage.session.remove(PENDING_LINK_KEY).catch(() => {});
+  };
 
   useEffect(() => {
     void refreshState();
@@ -131,6 +154,7 @@ function SidePanelApp() {
       });
       const folder = folders.find((f) => f.nodeId === folderId);
       setMessage(`已加入「${folder?.path || folder?.title || '書籤'}」。`);
+      if (pendingLink) dismissPendingLink();
       await refreshState();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -205,7 +229,12 @@ function SidePanelApp() {
           <span className="icon-circle primary">
             <IconBookmark size={16} />
           </span>
-          <h2 id="sp-current" className="section-title">目前頁面</h2>
+          <h2 id="sp-current" className="section-title">{pendingLink ? '要收藏的連結' : '目前頁面'}</h2>
+          {pendingLink && (
+            <button type="button" className="sm ghost sp-heading-action" onClick={dismissPendingLink}>
+              改回目前頁面
+            </button>
+          )}
         </div>
         {!page && <p className="wf-muted sp-flush">讀取目前分頁中…</p>}
         {page && (
@@ -251,7 +280,7 @@ function SidePanelApp() {
           </button>
           <button
             type="button"
-            disabled={busy || !isBookmarkableUrl(page?.url)}
+            disabled={busy || page?.tabId === undefined || !isBookmarkableUrl(page?.url)}
             onClick={() => void captureScreenshot()}
           >
             {pageThumb ? '重新擷取截圖' : '擷取截圖'}

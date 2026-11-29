@@ -38,6 +38,13 @@ import {
 } from '@/core/protocol';
 import { defaultStore } from '@/core/store';
 import { defaultThumbnailStore, encodeThumbnail, isCapturableUrl, THUMBNAILS_CHANGED } from '@/core/thumbnails';
+import {
+  CONTEXT_MENUS,
+  handleCommand,
+  handleMenuClick,
+  PENDING_LINK_KEY,
+  type EntryApis,
+} from '@/core/entry-shortcuts';
 import { applyActionTarget, loadUiPrefs, normalizeUiPrefs, UI_PREFS_KEY, type ActionTarget } from '@/core/ui-prefs';
 import type { BookmarkApiAdapter, BookmarkMetadata, OrganizePlan, Snapshot } from '@/core/types';
 
@@ -106,6 +113,22 @@ async function openStudioTab(tab?: string): Promise<void> {
   const baseUrl = chrome.runtime.getURL('/studio.html');
   const targetUrl = tab ? `${baseUrl}#${tab}` : baseUrl;
   await chrome.tabs.create({ url: targetUrl });
+}
+
+const entryApis: EntryApis = {
+  // Called synchronously inside the click/command so the user gesture is kept.
+  openSidePanel: (target) => chrome.sidePanel.open(target as chrome.sidePanel.OpenOptions),
+  setPendingLink: (link) =>
+    link ? chrome.storage.session.set({ [PENDING_LINK_KEY]: link }) : chrome.storage.session.remove(PENDING_LINK_KEY),
+  openStudio: () => openStudioTab(),
+};
+
+function registerContextMenus(): void {
+  chrome.contextMenus?.removeAll(() => {
+    for (const menu of CONTEXT_MENUS) {
+      chrome.contextMenus.create(menu, () => void chrome.runtime.lastError);
+    }
+  });
 }
 
 async function routeToolbarAction(target?: ActionTarget): Promise<void> {
@@ -715,7 +738,14 @@ export default defineBackground(() => {
     }
   });
   // Synchronous top-level event listener registration (MV3 Service Worker lifecycle rule)
+  chrome.contextMenus?.onClicked.addListener((info, tab) => {
+    handleMenuClick(info, tab, entryApis).catch((err) => console.warn('[Favorsite] context menu failed', err));
+  });
+  chrome.commands?.onCommand.addListener((command, tab) => {
+    handleCommand(command, tab, entryApis).catch((err) => console.warn('[Favorsite] command failed', err));
+  });
   chrome.runtime.onInstalled.addListener(() => {
+    registerContextMenus();
     void (async () => {
       const profileKey = await defaultStore.getOrCreateProfileKey();
       const adapter = createChromeBookmarkAdapter();

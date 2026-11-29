@@ -37,6 +37,7 @@ Favorsite 是在本機運作的 Chrome 書籤工作台。整理、去重、分�
 • 差異預覽與復原：每次批次變更都先顯示前後差異，套用後可從歷程一鍵復原。
 • 標籤與備份：為書籤加上標籤，匯出或還原 JSON 備份。
 • 收錄本文：把正在閱讀的文章存進本機知識庫，之後可搜尋、問答並引用原文段落。
+• 側邊欄與右鍵選單：邊瀏覽邊收藏與搜尋；在網頁或連結上按右鍵，或按 Alt+Shift+F，就能開啟側邊欄收藏。
 • 本機 MCP（選用）：安裝橋接程式後，ChatGPT、Claude Desktop 可唯讀查詢你指定的資料夾。
 
 隱私
@@ -52,6 +53,7 @@ Favorsite is a local-first workspace for your Chrome bookmarks. Organize, de-dup
 • Clean up exact and likely duplicates, with a snapshot saved before anything is deleted.
 • Check for broken links with lightweight requests sent only to sites you approve.
 • Tag bookmarks, export or restore JSON backups, and save articles into a local knowledge base.
+• Side panel and right-click menu: save and search while you browse; right-click a page or link, or press Alt+Shift+F, to open the side panel.
 • Optional local MCP bridge for read-only access from ChatGPT or Claude Desktop.
 
 No servers, no data collection, no analytics. Privacy policy: https://hedula.dev/favorsite/privacy

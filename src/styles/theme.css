@@ -1455,6 +1455,10 @@ a {
   margin: 0;
 }
 
+.sp-heading-action {
+  margin-left: auto;
+}
+
 .sp-page {
   display: flex;
   flex-direction: column;
@@ -1850,4 +1854,20 @@ a.btn-link:hover {
   overflow: hidden;
   aspect-ratio: 16 / 10;
   background: var(--surface-sunken);
+}
+
+/* Settings: keyboard shortcut row */
+.settings-shortcut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.settings-shortcut-row kbd {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: 0.85em;
 }

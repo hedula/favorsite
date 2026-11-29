@@ -2,7 +2,7 @@
 
 用於開發人員資訊主頁 →「隱私權」分頁。每個欄位的英文段落可直接貼上（皆在 1000 字元以內），中文段落是給你自己核對用的。
 
-對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting, storage, sidePanel, favicon`，`optional_host_permissions: https://*/*, http://*/*`。
+對應 manifest：`permissions: bookmarks, nativeMessaging, offscreen, activeTab, scripting, storage, sidePanel, favicon, contextMenus`，`optional_host_permissions: https://*/*, http://*/*`。
 
 ---
 
@@ -40,13 +40,21 @@ Provides an optional side panel so the user can search bookmarks, bookmark the c
 
 中文：提供選用的側邊欄，讓使用者邊瀏覽邊搜尋書籤、把目前頁面加入指定資料夾，或跳到全頁工作台。只在使用者選擇時開啟（在設定把工具列圖示設為「側邊欄」，或從 Chrome 側邊欄選單）。只在 activeTab 授權期間讀取目前分頁的標題與網址，不會傳出裝置。
 
+## contextMenus
+
+```text
+Adds three right-click menu entries: "Save this page with Favorsite" (on web pages), "Save this link with Favorsite" (on http/https links), and "Open Favorsite studio" (on the toolbar icon). Each entry only opens the side panel or the studio; the bookmark is created only after the user picks a folder and clicks Add. The link's URL (and any text the user selected) is kept in chrome.storage.session for up to 10 minutes so the side panel can show it, and is never sent off the device.
+```
+
+中文：新增三個右鍵選單項目：網頁上的「用 Favorsite 收藏這個頁面」、http/https 連結上的「用 Favorsite 收藏這個連結」，以及工具列圖示上的「開啟 Favorsite 工作台」。每個項目只會開啟側邊欄或工作台，要等使用者選好資料夾並按「加入書籤」才會建立書籤。連結網址（與使用者選取的文字）暫存在 chrome.storage.session 最多 10 分鐘，供側邊欄顯示，不會傳出裝置。
+
 ## activeTab
 
 ```text
-Used only on a tab where the user has clicked the Favorsite toolbar icon. It grants temporary access to that tab so Favorsite can (1) read the page's URL and visible text when the user clicks "Capture this page" and save it to the local knowledge base, and (2) take a screenshot of the visible area with tabs.captureVisibleTab when the user clicks "Take screenshot" or bookmarks that page, stored as a small local thumbnail for the bookmark grid. The screenshot setting can be turned off. No other tab is accessed and nothing is uploaded.
+Used only on a tab where the user has clicked the Favorsite toolbar icon, a Favorsite right-click menu entry, or the Favorsite keyboard shortcut. It grants temporary access to that tab so Favorsite can (1) read the page's URL and visible text when the user clicks "Capture this page" and save it to the local knowledge base, and (2) take a screenshot of the visible area with tabs.captureVisibleTab when the user clicks "Take screenshot" or bookmarks that page, stored as a small local thumbnail for the bookmark grid. The screenshot setting can be turned off. No other tab is accessed and nothing is uploaded.
 ```
 
-中文：只用在使用者按過 Favorsite 圖示的分頁，暫時取得該分頁的存取權：(1) 按「收錄本文」時讀取網址與可見文字，存進本機知識庫；(2) 按「擷取截圖」或把該頁加入書籤時，用 tabs.captureVisibleTab 擷取可見區域，縮成小圖存在本機，供格狀檢視使用。截圖可在設定關閉。不存取其他分頁，也不上傳。
+中文：只用在使用者按過 Favorsite 圖示、右鍵選單項目或快捷鍵的分頁，暫時取得該分頁的存取權：(1) 按「收錄本文」時讀取網址與可見文字，存進本機知識庫；(2) 按「擷取截圖」或把該頁加入書籤時，用 tabs.captureVisibleTab 擷取可見區域，縮成小圖存在本機，供格狀檢視使用。截圖可在設定關閉。不存取其他分頁，也不上傳。
 
 ## favicon
 

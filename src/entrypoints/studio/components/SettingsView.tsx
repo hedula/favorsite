@@ -8,6 +8,7 @@ import { DEFAULT_UI_PREFS, applyUiPrefs, loadUiPrefs, saveUiPrefs, type UiPrefs 
 import { loadGenericAiConfig, parseGenericAiEndpoint } from '@/core/generic-ai';
 import { GenericAiSettings } from './GenericAiSettings';
 import { McpSettings } from './McpSettings';
+import { OPEN_SIDE_PANEL_COMMAND } from '@/core/entry-shortcuts';
 import type { WebMcpState } from '../useWebMcp';
 import {
   IconHistory,
@@ -51,6 +52,15 @@ export function SettingsView({
   const [uiPrefs, setUiPrefs] = useState<UiPrefs>(DEFAULT_UI_PREFS);
 
   const [thumbUsage, setThumbUsage] = useState<ThumbnailUsage | null>(null);
+  // undefined = still loading, '' = no shortcut assigned (e.g. conflict with another extension).
+  const [sidePanelShortcut, setSidePanelShortcut] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    chrome.commands
+      ?.getAll()
+      .then((cmds) => setSidePanelShortcut(cmds.find((c) => c.name === OPEN_SIDE_PANEL_COMMAND)?.shortcut ?? ''))
+      .catch(() => setSidePanelShortcut(''));
+  }, []);
 
   const refreshThumbUsage = () =>
     void defaultThumbnailStore.usage().then(setThumbUsage).catch(() => setThumbUsage(null));
@@ -164,7 +174,24 @@ export function SettingsView({
           { value: 'sidepanel', label: '側邊欄' },
           { value: 'studio', label: '全頁工作台' },
         ])}
-        <p className="wf-muted" style={{ margin: 0 }}>只存在這台裝置，不會同步。</p>
+        <div className="settings-shortcut-row">
+          <span>開啟側邊欄的快捷鍵</span>
+          {sidePanelShortcut === undefined ? null : sidePanelShortcut ? (
+            <kbd className="wf-mono">{sidePanelShortcut}</kbd>
+          ) : (
+            <span className="wf-muted">未設定</span>
+          )}
+          <button
+            type="button"
+            className="sm ghost"
+            onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}
+          >
+            變更快捷鍵
+          </button>
+        </div>
+        <p className="wf-muted" style={{ margin: 0 }}>
+          在網頁或連結上按右鍵，也可以選「用 Favorsite 收藏這個頁面／連結」開啟側邊欄。偏好只存在這台裝置，不會同步。
+        </p>
       </section>
 
       <section className="section-box" aria-labelledby="settings-screenshots">

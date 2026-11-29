@@ -55,7 +55,7 @@ export default defineConfig({
       'Local-first bookmark studio: organize Chrome bookmarks with on-device AI, offline rules, and reversible batch actions.',
     version: packageJson.version,
     minimum_chrome_version: '134',
-    permissions: ['bookmarks', 'nativeMessaging', 'offscreen', 'activeTab', 'scripting', 'storage', 'sidePanel', 'favicon'],
+    permissions: ['bookmarks', 'nativeMessaging', 'offscreen', 'activeTab', 'scripting', 'storage', 'sidePanel', 'favicon', 'contextMenus'],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
@@ -67,6 +67,12 @@ export default defineConfig({
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',
       128: 'icons/icon-128.png',
+    },
+    commands: {
+      'open-side-panel': {
+        suggested_key: { default: 'Alt+Shift+F' },
+        description: '開啟 Favorsite 側邊欄',
+      },
     },
     action: {
       default_title: 'Favorsite Bookmark Studio',
