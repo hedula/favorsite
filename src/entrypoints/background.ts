@@ -1,4 +1,5 @@
 import { orchestrateOrganizePlan } from '@/core/ai-orchestrator';
+import { resolveGenericAi } from '@/core/generic-ai';
 import { exportBackupPayload, exportSnapshotBackupPayload, restoreBackupToFolder } from '@/core/backup';
 import {
   buildProjections,
@@ -445,6 +446,8 @@ async function handleStudioMessage(
       await defaultStore.saveSnapshot(snapshot);
 
       const settings = await defaultStore.getSettings(profileKey);
+      const genericAi =
+        mode === 'auto' || mode === 'generic-api' ? await resolveGenericAi() : undefined;
       const plan = await orchestrateOrganizePlan({
         preferredProvider: mode,
         flattened,
@@ -458,6 +461,7 @@ async function handleStudioMessage(
         precomputedChromeAiDraft,
         precomputedChromeAiError,
         semanticDraft,
+        genericAi,
       });
 
       await defaultStore.savePlan(plan);

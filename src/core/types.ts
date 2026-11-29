@@ -199,9 +199,9 @@ export type PlanOperation =
   | AddTagOperation
   | RemoveBookmarkOperation;
 
-export type AiProviderPreference = 'auto' | 'chrome-prompt-api' | 'transformers-js' | 'rule';
+export type AiProviderPreference = 'auto' | 'chrome-prompt-api' | 'generic-api' | 'transformers-js' | 'rule';
 
-export type PlanSource = 'rule' | 'chrome-prompt-api' | 'transformers-js' | 'manual';
+export type PlanSource = 'rule' | 'chrome-prompt-api' | 'generic-api' | 'transformers-js' | 'manual';
 
 export interface OrganizePlan {
   planId: string;
@@ -213,6 +213,8 @@ export interface OrganizePlan {
   instruction: string;
   source: PlanSource;
   fallbackFrom?: string;
+  /** Host that received the scope's bookmark data when a non-local generic AI endpoint was used */
+  egressHost?: string;
   operations: PlanOperation[];
   status: 'draft' | 'stale' | 'approved' | 'applied' | 'cancelled';
   warnings: string[];

@@ -31,7 +31,7 @@ Favorsite 是在本機運作的 Chrome 書籤工作台。整理、去重、分�
 
 主要功能
 • 書籤搜尋：中英混合斷詞，支援 domain: 與 tag: 篩選，可依意思做語意搜尋。
-• 自動分類：內建多語語意模型，在你的電腦上執行，不需連網、不需帳號。支援的 Chrome 也可使用裝置端 Gemini Nano。
+• 自動分類：內建多語語意模型，在你的電腦上執行，不需連網、不需帳號。支援的 Chrome 也可使用裝置端 Gemini Nano。也可選擇自行接上 OpenAI 相容的 AI 端點（本機 Ollama／LM Studio 或雲端服務，預設關閉）。
 • 重複書籤清理：分開列出完全相同與疑似重複的項目，刪除前先保存快照。
 • 失效連結檢查：只對你授權的網站送出輕量請求，不帶 Cookie，可移到待清理資料夾或刪除。
 • 差異預覽與復原：每次批次變更都先顯示前後差異，套用後可從歷程一鍵復原。
@@ -48,7 +48,7 @@ Favorsite 是在本機運作的 Chrome 書籤工作台。整理、去重、分�
 Favorsite is a local-first workspace for your Chrome bookmarks. Organize, de-duplicate, classify, and check for broken links with a diff preview before every change and one-click undo.
 
 • Search with domain: and tag: filters, plus on-device semantic search.
-• Auto-classify with a bundled multilingual model that runs on your computer, with no network or account needed. Gemini Nano is used where Chrome supports it.
+• Auto-classify with a bundled multilingual model that runs on your computer, with no network or account needed. Gemini Nano is used where Chrome supports it. You can optionally connect your own OpenAI-compatible endpoint (local Ollama/LM Studio or a cloud provider; off by default).
 • Clean up exact and likely duplicates, with a snapshot saved before anything is deleted.
 • Check for broken links with lightweight requests sent only to sites you approve.
 • Tag bookmarks, export or restore JSON backups, and save articles into a local knowledge base.

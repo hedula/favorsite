@@ -1,6 +1,6 @@
 # Favorsite 隱私權政策 / Privacy Policy
 
-生效日期 / Effective date：2026-11-26
+生效日期 / Effective date：2026-11-29
 適用版本 / Applies to：Favorsite Chrome 擴充功能 0.2.0 以後版本
 
 ---
@@ -9,7 +9,7 @@
 
 ### 摘要
 
-Favorsite 是在本機運作的書籤整理工具。**我們沒有伺服器，不蒐集、不上傳、不出售任何使用者資料，也不使用分析或廣告追蹤。** 所有資料都保存在你的瀏覽器裡，由你自己控制。
+Favorsite 是在本機運作的書籤整理工具。**我們沒有伺服器，不蒐集、不上傳、不出售任何使用者資料，也不使用分析或廣告追蹤。** 所有資料都保存在你的瀏覽器裡，由你自己控制。只有在你自行啟用「通用 AI API」並指定端點時，部分書籤資料才會送到那個由你選擇的服務（見第 3 節）。
 
 ### 1. 擴充功能會處理哪些資料
 
@@ -19,10 +19,11 @@ Favorsite 是在本機運作的書籤整理工具。**我們沒有伺服器，�
 | 你加上的標籤、整理方案、操作歷程與刪除前快照 | 預覽差異、套用及一鍵復原 | 本機 IndexedDB |
 | 你主動「收錄本文」的網頁正文（標題、網址、可見文字段落） | 建立個人知識庫，供搜尋、問答與引用 | 本機 IndexedDB |
 | 設定與 MCP 連線授權（只存權杖的 SHA-256 雜湊值） | 記住偏好、驗證本機 AI 客戶端 | 本機 IndexedDB |
+| 通用 AI API 的端點、模型名稱與你填寫的 API 金鑰 | 連到你指定的 AI 服務 | `chrome.storage`；金鑰預設只保留到瀏覽階段結束，不同步，在磁碟上未加密 |
 
 Favorsite 不讀取瀏覽紀錄、Cookie、密碼、表單內容或付款資訊。只有在你按下「收錄本文」時，才會讀取當下那一個分頁的可見文字。
 
-### 2. AI 功能全部在裝置上執行
+### 2. 預設的 AI 功能都在裝置上執行
 
 - **本機語意模型**：多語語意模型（multilingual-e5-small）及其執行環境隨擴充功能一起安裝，在你的電腦上以 WebAssembly 執行，不會把文字傳到任何伺服器。
 - **Gemini Nano**：若你的 Chrome 支援，Favorsite 會呼叫 Chrome 內建的裝置端 Prompt API。推論由 Chrome 在本機完成。Chrome 下載與管理該模型的方式依 Google 的條款處理，Favorsite 不參與。
@@ -32,9 +33,10 @@ Favorsite 不讀取瀏覽紀錄、Cookie、密碼、表單內容或付款資訊�
 Favorsite 只在以下情況連線，而且都由你主動觸發：
 
 - **失效連結檢查**：你啟動檢查並授權特定網站後，Favorsite 才會向那些書籤網址送出 `HEAD`（必要時為少量 `GET`）請求，確認網頁是否還在。請求不帶 Cookie 或登入憑證，不送 Referrer，也不跟隨重新導向。本機、內網位址和帶有敏感參數的網址一律略過。為這次檢查新授權的網站權限，檢查結束後會自動撤銷；你也可以隨時在設定中撤銷。
+- **通用 AI API（預設關閉）**：你在設定中啟用並填寫 OpenAI 相容端點（例如本機的 Ollama、LM Studio，或雲端服務）且授權該網域後，若裝置上的引擎無法產生整理方案，Favorsite 會把整理範圍內書籤的標題、網域（若你開啟「包含路徑」，另含裁剪後的網址路徑）、既有標籤與資料夾名稱，連同你的 API 金鑰送到該端點。雲端端點必須使用 https，方案上會標示「資料會離開裝置」。送出的資料依該服務的隱私權政策處理；Favorsite 開發者不會收到這些資料。你可以隨時停用、刪除金鑰並撤銷權限。
 - **開啟書籤或來源**：你點擊連結時，Chrome 會照常開啟該網頁。
 
-除此之外，Favorsite 不會連到開發者或任何第三方的伺服器。
+除了你自己設定的 AI 端點，Favorsite 不會連到開發者或任何第三方的伺服器。
 
 ### 4. 與本機 AI 客戶端分享（MCP，預設關閉）
 
@@ -77,7 +79,7 @@ Favorsite 並非針對 13 歲以下兒童設計，也不會蓄意蒐集兒童的
 
 ### Summary
 
-Favorsite is a bookmark organizer that runs locally in your browser. **We operate no servers. We do not collect, upload, or sell any user data, and we use no analytics or ad tracking.** Your data stays in your browser, under your control.
+Favorsite is a bookmark organizer that runs locally in your browser. **We operate no servers. We do not collect, upload, or sell any user data, and we use no analytics or ad tracking.** Your data stays in your browser, under your control. Only if you turn on "Generic AI API" and enter an endpoint is some bookmark data sent, to the service you chose (see section 3).
 
 ### 1. Data the extension handles
 
@@ -87,10 +89,11 @@ Favorsite is a bookmark organizer that runs locally in your browser. **We operat
 | Tags you add, organize plans, history, and pre-deletion snapshots | Diff previews, applying changes, one-click undo | Local IndexedDB |
 | Page text you explicitly save with "Capture this page" (title, URL, visible text) | Your personal knowledge base for search, Q&A, and citations | Local IndexedDB |
 | Settings and MCP connection grants (only a SHA-256 hash of each token is stored) | Remembering preferences; authenticating local AI clients | Local IndexedDB |
+| Generic AI API endpoint, model name, and the API key you enter | Connecting to the AI service you chose | `chrome.storage`; the key is kept for the browsing session by default, never synced, and not encrypted on disk |
 
 Favorsite does not read your browsing history, cookies, passwords, form data, or payment information. It reads the visible text of a single tab only when you click "Capture this page".
 
-### 2. AI runs on your device
+### 2. Built-in AI runs on your device
 
 - **Local semantic model**: The multilingual-e5-small model and its runtime ship inside the extension and run on your computer via WebAssembly. No text is sent to any server.
 - **Gemini Nano**: Where Chrome supports it, Favorsite calls Chrome's built-in on-device Prompt API. Chrome performs the inference locally. Chrome downloads and manages that model under Google's terms, and Favorsite is not involved.
@@ -100,9 +103,10 @@ Favorsite does not read your browsing history, cookies, passwords, form data, or
 Favorsite only connects to the network when you trigger it:
 
 - **Broken-link check**: Only after you start a check and grant access to specific sites does Favorsite send `HEAD` requests (and a limited number of `GET` requests if needed) to those bookmarked URLs to see whether the pages still exist. Requests carry no cookies or credentials, send no referrer, and do not follow redirects. Localhost, private-network addresses, and URLs with sensitive parameters are always skipped. Site access granted just for a check is revoked automatically when the check ends, and you can revoke any site access in Settings at any time.
+- **Generic AI API (off by default)**: If you enable it in Settings, enter an OpenAI-compatible endpoint (for example a local Ollama or LM Studio server, or a cloud provider), and grant access to that site, then whenever the on-device engine cannot produce an organize plan Favorsite sends the titles, domains (plus trimmed URL paths if you turned on "include path"), existing tags, and folder names of the bookmarks in scope, together with your API key, to that endpoint. Cloud endpoints must use https, and such plans are marked "data leaves this device". That service's privacy policy governs the data it receives; the Favorsite developer never receives it. You can disable it, delete the key, and revoke access at any time.
 - **Opening a bookmark or source**: When you click a link, Chrome opens that page as usual.
 
-Favorsite never contacts a developer-operated or third-party server.
+Apart from an AI endpoint you configure yourself, Favorsite never contacts a developer-operated or third-party server.
 
 ### 4. Sharing with local AI clients (MCP, off by default)
 

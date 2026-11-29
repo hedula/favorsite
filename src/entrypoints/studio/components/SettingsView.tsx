@@ -5,6 +5,8 @@ import { getBuildIdentity, type RuntimeStatus } from '@/core/runtime-status';
 import type { AiProviderPreference, AppSettings, BookmarkProjection } from '@/core/types';
 import { DEFAULT_THUMB_QUOTA_BYTES, defaultThumbnailStore, formatBytes, type ThumbnailUsage } from '@/core/thumbnails';
 import { DEFAULT_UI_PREFS, applyUiPrefs, loadUiPrefs, saveUiPrefs, type UiPrefs } from '@/core/ui-prefs';
+import { loadGenericAiConfig, parseGenericAiEndpoint } from '@/core/generic-ai';
+import { GenericAiSettings } from './GenericAiSettings';
 import { McpSettings } from './McpSettings';
 import {
   IconHistory,
@@ -111,7 +113,15 @@ export function SettingsView({
   const refreshPublicOrigins = async () => {
     try {
       const all = await chrome.permissions.getAll();
-      setGrantedPublicOrigins(all.origins ?? []);
+      const ai = await loadGenericAiConfig();
+      let aiOrigin: string | null = null;
+      try {
+        aiOrigin = ai.enabled ? parseGenericAiEndpoint(ai.baseUrl).originPattern : null;
+      } catch {
+        aiOrigin = null;
+      }
+      // The AI endpoint's origin is managed in its own section, not by the link-check revoke button.
+      setGrantedPublicOrigins((all.origins ?? []).filter((o) => o !== aiOrigin));
     } catch {
       setGrantedPublicOrigins([]);
     }
@@ -251,11 +261,12 @@ export function SettingsView({
             }
           >
             <option value="auto">
-              自動（推薦）：優先 Chrome 內建 AI（Gemini Nano）→ 不支援時降級本機離線規則
+              自動（推薦）：Chrome 內建 AI → 通用 AI API（若已啟用）→ 本機離線規則
             </option>
             <option value="chrome-prompt-api">
               Chrome Prompt API（Gemini Nano · 不支援時降級本機離線規則）
             </option>
+            <option value="generic-api">通用 AI API（不支援時降級本機離線規則）</option>
             <option value="transformers-js" disabled={runtimeStatus?.semanticModel.state !== 'ready'}>本機語意分類（Transformers.js）</option>
             <option value="rule">一律使用本機離線規則（不呼叫 AI）</option>
           </select>
@@ -270,6 +281,8 @@ export function SettingsView({
           允許本機模型分析裁剪後的 URL 路徑。Query、fragment 與憑證會先排除。
         </label>
       </section>
+
+      <GenericAiSettings onChanged={() => void refreshPublicOrigins()} />
 
       <McpSettings folders={folders} />
 
@@ -346,6 +359,10 @@ export function SettingsView({
           <li>
             <strong>Chrome 內建 AI（Gemini Nano）</strong>：使用瀏覽器原生{' '}
             <code>LanguageModel</code> API，全程本機運算、無需額外權限與網路請求。
+          </li>
+          <li>
+            <strong>通用 AI API（預設關閉）</strong>：啟用後只對你填寫的端點網域申請連線權限。
+            使用雲端端點時，範圍內書籤的標題、網域、既有標籤與資料夾名稱會送到該端點，方案上會標示「資料會離開裝置」。
           </li>
           <li>
             <strong>

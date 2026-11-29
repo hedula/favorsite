@@ -22,6 +22,7 @@ import {
   requestChromePromptApiPlan,
   type LanguageModelGlobal,
 } from './prompt-api';
+import { requestGenericAiPlan, type GenericAiReadiness } from './generic-ai';
 import type { SemanticDraft } from './semantic-classifier';
 import type {
   AiProviderPreference,
@@ -50,12 +51,17 @@ export interface OrchestratePlanParams {
   precomputedChromeAiError?: string;
   semanticDraft?: SemanticDraft;
   lmGlobal?: LanguageModelGlobal;
+  /** Resolved by the caller (worker) from storage and granted host permissions */
+  genericAi?: GenericAiReadiness;
+  genericAiFetch?: typeof fetch;
 }
 
 /**
- * Privacy-first, zero-cost AI orchestration with automatic 2-tier degradation:
- *   1. Chrome Prompt API (LanguageModel / Gemini Nano) — on-device, zero server, zero cost
- *   2. Local Offline Rules — guaranteed deterministic fallback on unsupported hardware
+ * Engine order for organize plans; each step runs only when the previous one gave nothing usable:
+ *   1. Chrome Prompt API (LanguageModel / Gemini Nano) — on-device
+ *   2. Generic OpenAI-compatible API — opt-in; cloud endpoints mark the plan with egressHost
+ *   3. Local offline rules — deterministic fallback
+ * The Transformers.js semantic classifier is its own explicit mode, not part of this chain.
  */
 export async function orchestrateOrganizePlan(
   params: OrchestratePlanParams,
@@ -74,6 +80,8 @@ export async function orchestrateOrganizePlan(
     precomputedChromeAiError,
     semanticDraft,
     lmGlobal,
+    genericAi,
+    genericAiFetch,
   } = params;
 
   const duplicateIntent = getDuplicateInstructionIntent(instruction);
@@ -150,7 +158,7 @@ export async function orchestrateOrganizePlan(
   const fallbackNotes: string[] = [];
   if ((batch.truncatedBookmarks ?? 0) > 0) {
     fallbackNotes.push(
-      `Gemini Nano 單批僅分析前 ${batch.bookmarks.length} 筆書籤，另有 ${batch.truncatedBookmarks} 筆未送入模型。可縮小範圍分批整理。`,
+      `模型單批僅分析前 ${batch.bookmarks.length} 筆書籤，另有 ${batch.truncatedBookmarks} 筆未送入模型。可縮小範圍分批整理。`,
     );
   }
   if ((batch.truncatedFolders ?? 0) > 0) {
@@ -164,43 +172,21 @@ export async function orchestrateOrganizePlan(
     );
   }
 
-  let modelDraft = precomputedChromeAiDraft;
-  if (!modelDraft && precomputedChromeAiError) {
-    fallbackNotes.push(`Gemini Nano 無法產生方案：${precomputedChromeAiError}`);
-  } else if (!modelDraft && batch.bookmarks.length > 0) {
-    const probe = await probePromptApiAvailability(lmGlobal);
-    if (probe.supported && probe.availability === 'available') {
-      try {
-        modelDraft = await requestChromePromptApiPlan({
-          instruction,
-          batch,
-          lmGlobal,
-          hasUserGesture: false,
-        });
-      } catch (err) {
-        fallbackNotes.push(
-          `Chrome Prompt API 執行失敗（${err instanceof Error ? err.message : String(err)}）`,
-        );
-      }
-    } else if (probe.supported) {
-      fallbackNotes.push(
-        `Chrome 內建模型狀態為 ${probe.availability}，需透過頁面點擊手勢下載。`,
-      );
-    } else {
-      fallbackNotes.push(`Chrome Prompt API 不可用：${probe.reason}`);
-    }
-  } else if (!modelDraft) {
-    fallbackNotes.push('所選範圍內無一般 http/https 書籤可供模型分析。');
-  }
+  const tagOnly = isTagOnlyInstruction(instruction);
+  const needsMove = !tagOnly && isCategoryGroupingInstruction(instruction);
 
-  if (modelDraft) {
-    const tagOnly = isTagOnlyInstruction(instruction);
-    const warnings = [...modelDraft.warnings];
-    const draftOps = modelDraft.draftOps.filter((op) =>
+  /** Validates a model draft; returns a plan when it has usable changes, else records why not. */
+  const acceptDraft = (
+    draft: { draftOps: DraftOperationInput[]; warnings: string[] },
+    source: 'chrome-prompt-api' | 'generic-api',
+    engineName: string,
+  ): OrganizePlan | null => {
+    const warnings = [...draft.warnings];
+    const draftOps = draft.draftOps.filter((op) =>
       (!tagOnly || op?.type === 'addTag') &&
       (op?.type !== 'createFolder' || !selectedBaseParentId || op.parentId === selectedBaseParentId)
     );
-    if (draftOps.length !== modelDraft.draftOps.length) {
+    if (draftOps.length !== draft.draftOps.length) {
       warnings.push('已略過與整理指令或所選新建位置不相符的模型操作。');
     }
     const modelPlan = createPlanFromValidatedDraft({
@@ -208,13 +194,12 @@ export async function orchestrateOrganizePlan(
       flattened,
       scope,
       instruction,
-      source: 'chrome-prompt-api',
+      source,
       metadataByNodeId,
       profileKey,
       snapshotId,
       extraWarnings: warnings,
     });
-    const needsMove = !tagOnly && isCategoryGroupingInstruction(instruction);
     const hasMove = modelPlan.operations.some((op) => op.type === 'moveBookmark');
     if (modelPlan.operations.length > 0 && (!needsMove || hasMove)) {
       return { ...modelPlan, warnings: [...fallbackNotes, ...modelPlan.warnings] };
@@ -222,9 +207,88 @@ export async function orchestrateOrganizePlan(
     fallbackNotes.push(
       ...modelPlan.warnings,
       needsMove && modelPlan.operations.length > 0
-        ? 'Gemini Nano 未產生分類所需的搬移。'
-        : 'Gemini Nano 未產生可用的變更。',
+        ? `${engineName} 未產生分類所需的搬移。`
+        : `${engineName} 未產生可用的變更。`,
     );
+    return null;
+  };
+
+  // 1. Chrome Prompt API (on-device)
+  if (preferredProvider !== 'generic-api') {
+    let modelDraft = precomputedChromeAiDraft;
+    if (!modelDraft && precomputedChromeAiError) {
+      fallbackNotes.push(`Gemini Nano 無法產生方案：${precomputedChromeAiError}`);
+    } else if (!modelDraft && batch.bookmarks.length > 0) {
+      const probe = await probePromptApiAvailability(lmGlobal);
+      if (probe.supported && probe.availability === 'available') {
+        try {
+          modelDraft = await requestChromePromptApiPlan({
+            instruction,
+            batch,
+            lmGlobal,
+            hasUserGesture: false,
+          });
+        } catch (err) {
+          fallbackNotes.push(
+            `Chrome Prompt API 執行失敗（${err instanceof Error ? err.message : String(err)}）`,
+          );
+        }
+      } else if (probe.supported) {
+        fallbackNotes.push(
+          `Chrome 內建模型狀態為 ${probe.availability}，需透過頁面點擊手勢下載。`,
+        );
+      } else {
+        fallbackNotes.push(`Chrome Prompt API 不可用：${probe.reason}`);
+      }
+    } else if (!modelDraft) {
+      fallbackNotes.push('所選範圍內無一般 http/https 書籤可供模型分析。');
+    }
+    if (modelDraft) {
+      const plan = acceptDraft(modelDraft, 'chrome-prompt-api', 'Gemini Nano');
+      if (plan) return plan;
+    }
+  }
+
+  // 2. Generic OpenAI-compatible API (opt-in; auto mode only uses it when it is ready)
+  let egressHost: string | undefined;
+  if (preferredProvider === 'generic-api' || preferredProvider === 'auto') {
+    if (!genericAi) {
+      if (preferredProvider === 'generic-api') fallbackNotes.push('通用 AI API 未設定。');
+    } else if (!genericAi.ready) {
+      if (preferredProvider === 'generic-api') fallbackNotes.push(genericAi.reason);
+    } else if (batch.bookmarks.length === 0) {
+      if (preferredProvider === 'generic-api') {
+        fallbackNotes.push('所選範圍內無一般 http/https 書籤可供模型分析。');
+      }
+    } else {
+      const { endpoint } = genericAi.resolved;
+      const engineName = `通用 AI API（${endpoint.host}）`;
+      if (!endpoint.isLocal) {
+        // Set before the request: a failed call may still have delivered the data.
+        egressHost = endpoint.host;
+        fallbackNotes.push(
+          `資料會離開裝置：範圍內書籤的標題、網域${settings.includePathInAi ? '、網址路徑' : ''}、既有標籤與資料夾名稱已送到 ${endpoint.host}。`,
+        );
+      }
+      try {
+        const draft = await requestGenericAiPlan({
+          resolved: genericAi.resolved,
+          instruction,
+          batch,
+          fetchImpl: genericAiFetch,
+        });
+        const plan = acceptDraft(draft, 'generic-api', engineName);
+        if (plan) {
+          return {
+            ...plan,
+            ...(egressHost ? { egressHost } : {}),
+            ...(preferredProvider === 'auto' ? { fallbackFrom: 'chrome-prompt-api' } : {}),
+          };
+        }
+      } catch (err) {
+        fallbackNotes.push(`${engineName} 執行失敗：${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   }
 
   const rulePlan = generateRuleBasedPlan({
@@ -243,7 +307,8 @@ export async function orchestrateOrganizePlan(
 
   return {
     ...rulePlan,
-    fallbackFrom: 'chrome-prompt-api',
+    fallbackFrom: preferredProvider === 'generic-api' ? 'generic-api' : 'chrome-prompt-api',
+    ...(egressHost ? { egressHost } : {}),
     warnings: [...fallbackNotes, ...rulePlan.warnings],
   };
 }

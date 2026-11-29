@@ -235,7 +235,7 @@ export function validateStudioMessage(message: unknown): string | null {
       return isObj(p) &&
         isValidScope(p.scope) &&
         isStr(p.instruction) &&
-        ['auto', 'chrome-prompt-api', 'transformers-js', 'rule'].includes(String(p.mode)) &&
+        ['auto', 'chrome-prompt-api', 'generic-api', 'transformers-js', 'rule'].includes(String(p.mode)) &&
         isOptStr(p.baseParentId) &&
         isOptStr(p.precomputedChromeAiError) &&
         (p.semanticDraft === undefined ||

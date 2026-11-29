@@ -9,10 +9,10 @@
 ## 單一用途 / Single purpose
 
 ```text
-Favorsite helps users organize their own Chrome bookmarks: search, tag, classify, de-duplicate, move, and check for broken links, with a diff preview before every change and one-click undo. Users can also save pages they choose into a local knowledge base. All processing, including AI classification, runs on the user's device.
+Favorsite helps users organize their own Chrome bookmarks: search, tag, classify, de-duplicate, move, and check for broken links, with a diff preview before every change and one-click undo. Users can also save pages they choose into a local knowledge base. By default all processing, including AI classification, runs on the user's device; an optional AI endpoint the user configures is used only when they turn it on.
 ```
 
-中文：整理使用者自己的 Chrome 書籤（搜尋、標籤、分類、去重、搬移、失效連結檢查），每次變更前先預覽差異，並可一鍵復原。也可把使用者選定的頁面收進本機知識庫。所有處理，包括 AI 分類，都在裝置上進行。
+中文：整理使用者自己的 Chrome 書籤（搜尋、標籤、分類、去重、搬移、失效連結檢查），每次變更前先預覽差異，並可一鍵復原。也可把使用者選定的頁面收進本機知識庫。預設所有處理，包括 AI 分類，都在裝置上進行；使用者自行啟用的選用 AI 端點除外。
 
 ---
 
@@ -27,10 +27,10 @@ Core function. Favorsite reads the user's bookmark tree to display, search, and 
 ## storage
 
 ```text
-Stores this device's interface preferences only: light/dark theme, list density, list or grid view, whether to take a screenshot when bookmarking, and whether the toolbar icon opens the popup, the side panel, or the full-page studio. Kept in chrome.storage.local, never synced, and contains no bookmark data or browsing data.
+Stores this device's interface preferences (light/dark theme, list density, list or grid view, whether to take a screenshot when bookmarking, and whether the toolbar icon opens the popup, the side panel, or the full-page studio) and, only if the user enables the optional Generic AI API, its endpoint URL, model name and the user's API key. The key is kept in chrome.storage.session by default (cleared when the browser closes) or in chrome.storage.local if the user chooses; nothing is ever synced, and no bookmark data or browsing data is stored here.
 ```
 
-中文：只保存這台裝置的介面偏好：淺色／深色主題、清單密度、清單或格狀檢視、加入書籤時是否擷取截圖，以及工具列圖示要開啟快速視窗、側邊欄還是全頁工作台。存在 chrome.storage.local，不同步，不含書籤或瀏覽資料。
+中文：保存這台裝置的介面偏好（淺色／深色主題、清單密度、清單或格狀檢視、加入書籤時是否擷取截圖，以及工具列圖示要開啟快速視窗、側邊欄還是全頁工作台），以及使用者啟用選用的通用 AI API 時填寫的端點、模型名稱與 API 金鑰。金鑰預設存在 chrome.storage.session（關閉瀏覽器即清除），使用者選擇時才存在 chrome.storage.local。一律不同步，不含書籤或瀏覽資料。
 
 ## sidePanel
 
@@ -83,10 +83,18 @@ Optional and off by default. If the user installs Favorsite's local MCP bridge a
 ## Host permissions（optional_host_permissions: http://*/*, https://*/*）
 
 ```text
-Optional; requested at runtime only when the user starts a broken-link check, and only for the origins of the bookmarks being checked. Favorsite sends a HEAD request (or a small GET if HEAD is unsupported) to each bookmarked URL to see whether it still exists, with no cookies, no credentials, no referrer, and no redirect following. Localhost and private-network URLs are skipped. Users can revoke these permissions in Settings. Nothing is granted at install time.
+Optional; nothing is granted at install time. Requested at runtime in two user-initiated cases only:
+(1) Broken-link check: when the user starts a check, only for the origins of the bookmarks being checked. Favorsite sends a HEAD request (or a small GET if HEAD is unsupported) to each bookmarked URL to see whether it still exists, with no cookies, no credentials, no referrer, and no redirect following. Localhost and private-network URLs are skipped.
+(2) Optional AI endpoint (off by default): when the user enables "Generic AI API" in Settings and enters an OpenAI-compatible endpoint (for example a local Ollama/LM Studio server or a cloud provider), only that endpoint's origin is requested. When the on-device engine cannot produce a plan, Favorsite sends the titles, domains, existing tags and folder names of the bookmarks in the chosen scope to that endpoint to get an organize suggestion; the plan is marked "data leaves this device" for non-local endpoints. Cloud endpoints must use https. The user's API key is stored in chrome.storage (session-only by default, never synced).
+Users can revoke these permissions in Settings.
 ```
 
-中文：選用，只在使用者啟動失效連結檢查時，針對要檢查的書籤網域請求。對每個書籤網址送出 HEAD（不支援時改用少量 GET）確認網頁是否還在，不帶 Cookie、憑證或 Referrer，不跟隨重新導向。略過本機與內網網址。可在設定中撤銷，安裝時不授予任何網站權限。
+中文：選用，安裝時不授予任何網站權限，只在兩種由使用者觸發的情況下請求：
+
+1. 失效連結檢查：針對要檢查的書籤網域請求。對每個書籤網址送出 HEAD（不支援時改用少量 GET）確認網頁是否還在，不帶 Cookie、憑證或 Referrer，不跟隨重新導向。略過本機與內網網址。
+2. 通用 AI API（預設關閉）：使用者在設定中啟用並填寫 OpenAI 相容端點後，只請求該端點的網域。裝置上的引擎無法產生方案時，會把範圍內書籤的標題、網域、既有標籤與資料夾名稱送到該端點；非本機端點的方案會標示「資料會離開裝置」。雲端端點必須用 https。金鑰存在 chrome.storage（預設只保留到瀏覽階段結束，不同步）。
+
+兩者都可在設定中撤銷。
 
 ## 遠端程式碼 / Remote code
 
@@ -107,8 +115,9 @@ Chrome 線上應用程式商店所說的「蒐集」，指的是把資料傳出�
 | 類別 | 建議 | 理由 |
 | --- | --- | --- |
 | 網站內容（Website content） | **勾選** | 使用者收錄的正文可經選用的 MCP 連線，交給使用者指定的本機 AI 客戶端。採保守揭露。 |
-| 網頁瀏覽記錄（Web history） | **勾選** | 書籤網址可經 MCP 連線提供給本機 AI 客戶端；失效連結檢查會連線到書籤網址。採保守揭露。 |
-| 個人識別資訊、健康、財務、驗證資訊、個人通訊、位置、使用者活動 | 不勾選 | 程式碼中沒有讀取或傳送這類資料。 |
+| 網頁瀏覽記錄（Web history） | **勾選** | 書籤網址可經 MCP 連線提供給本機 AI 客戶端；失效連結檢查會連線到書籤網址。採保守揭露。啟用通用 AI API 時，書籤標題與網域會送到使用者指定的端點。 |
+| 驗證資訊（Authentication information） | 不勾選（需留意） | 使用者自填的 API 金鑰只存在本機，只送到使用者指定的端點做該端點自己的驗證，開發者不經手。若審查認定屬於傳出，改為勾選。 |
+| 個人識別資訊、健康、財務、個人通訊、位置、使用者活動 | 不勾選 | 程式碼中沒有讀取或傳送這類資料。 |
 
 三項聲明全部勾選：
 - 不會將使用者資料出售或轉移給第三方（核准用途除外）

@@ -7,6 +7,7 @@ import {
   togglePlanOperation,
   type DeadLinkCleanupAction,
 } from '@/core/planner';
+import { loadGenericAiConfig, parseGenericAiEndpoint, type ParsedEndpoint } from '@/core/generic-ai';
 import type { PromptApiStatus } from '@/core/prompt-api';
 import type {
   AiProviderPreference,
@@ -24,6 +25,7 @@ export type RightPaneMode = 'inspect' | 'create' | 'organize';
 
 const PLAN_SOURCE_LABEL: Record<PlanSource, string> = {
   'chrome-prompt-api': 'Chrome 內建 AI (Gemini Nano)',
+  'generic-api': '通用 AI API',
   'transformers-js': '本機語意分類（Transformers.js）',
   rule: '本機離線規則',
   manual: '手動批次',
@@ -152,6 +154,24 @@ export function InspectorPanel({
   useEffect(() => {
     setOrgMode(settings.aiProvider || 'auto');
   }, [settings.aiProvider]);
+
+  // Enabled generic endpoint, if any, so the form can say where data would go before sending.
+  const [genericEndpoint, setGenericEndpoint] = useState<ParsedEndpoint | null>(null);
+  useEffect(() => {
+    if (orgMode !== 'auto' && orgMode !== 'generic-api') return;
+    let cancelled = false;
+    void loadGenericAiConfig().then((config) => {
+      if (cancelled) return;
+      try {
+        setGenericEndpoint(config.enabled ? parseGenericAiEndpoint(config.baseUrl) : null);
+      } catch {
+        setGenericEndpoint(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgMode]);
 
   useEffect(() => {
     if (activeNode) {
@@ -503,14 +523,27 @@ export function InspectorPanel({
               onChange={(e) => setOrgMode(e.target.value as AiProviderPreference)}
             >
               <option value="auto">
-                自動優先：Chrome 內建 AI (Gemini Nano) → 本機離線規則
+                自動：Chrome 內建 AI → 通用 AI API（若已啟用）→ 本機離線規則
               </option>
               <option value="chrome-prompt-api">
                 Chrome Prompt API (Gemini Nano · 不支援時自動降級)
               </option>
+              <option value="generic-api">通用 AI API（需先在設定頁啟用）</option>
               <option value="transformers-js">本機語意分類（Transformers.js）</option>
               <option value="rule">純本機離線規則（不呼叫模型）</option>
             </select>
+            {(orgMode === 'auto' || orgMode === 'generic-api') && genericEndpoint && !genericEndpoint.isLocal && (
+              <p className="wf-muted" style={{ margin: 0 }}>
+                {orgMode === 'auto' ? 'Chrome 內建 AI 無法使用時，' : ''}
+                會把範圍內書籤的標題、網域{settings.includePathInAi ? '、網址路徑' : ''}、既有標籤與資料夾名稱送到{' '}
+                <strong>{genericEndpoint.host}</strong>，資料會離開裝置。
+              </p>
+            )}
+            {orgMode === 'generic-api' && !genericEndpoint && (
+              <p className="wf-muted" style={{ margin: 0 }}>
+                通用 AI API 尚未啟用，會直接使用本機離線規則。請到設定頁設定端點。
+              </p>
+            )}
             {orgMode === 'transformers-js' && (
               <p className="wf-muted" style={{ margin: 0 }}>
                 請指定至少兩個分類，例如「依 KV、R2 分類」。分類依據不足的書籤會保留原位。
@@ -753,6 +786,11 @@ export function InspectorPanel({
                 {PLAN_SOURCE_LABEL[activePlan.source]}
                 {activePlan.fallbackFrom ? ' (已降級)' : ''}
               </span>
+              {activePlan.egressHost && (
+                <span className="wf-badge warn" title={`書籤資料已送到 ${activePlan.egressHost}`}>
+                  資料會離開裝置：{activePlan.egressHost}
+                </span>
+              )}
             </div>
 
             {activePlan.operations.length > 0 && (
