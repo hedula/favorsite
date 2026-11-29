@@ -18,6 +18,8 @@ export interface UiPrefs {
   bookmarkView: BookmarkView;
   /** Take a screenshot of the visible tab when it is bookmarked (needs activeTab or host access). */
   captureOnBookmark: boolean;
+  /** Experimental: expose read-only bookmark search to browser agents via WebMCP on the studio page. */
+  webMcpEnabled: boolean;
 }
 
 export const UI_PREFS_KEY = 'favorsite.uiPrefs';
@@ -30,6 +32,7 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   actionTarget: 'popup',
   bookmarkView: 'list',
   captureOnBookmark: true,
+  webMcpEnabled: false,
 };
 
 const THEMES: readonly ThemePreference[] = ['system', 'light', 'dark'];
@@ -52,6 +55,7 @@ export function normalizeUiPrefs(value: unknown): UiPrefs {
       : DEFAULT_UI_PREFS.bookmarkView,
     captureOnBookmark:
       typeof raw.captureOnBookmark === 'boolean' ? raw.captureOnBookmark : DEFAULT_UI_PREFS.captureOnBookmark,
+    webMcpEnabled: raw.webMcpEnabled === true,
   };
 }
 

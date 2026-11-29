@@ -55,6 +55,7 @@ import { InspectorPanel, type RightPaneMode } from './components/InspectorPanel'
 import { KnowledgeView } from './components/KnowledgeView';
 import { SettingsView } from './components/SettingsView';
 import { bootUiPrefs } from '@/core/ui-prefs';
+import { useWebMcp } from './useWebMcp';
 import '@/styles/theme.css';
 
 bootUiPrefs();
@@ -239,6 +240,7 @@ function StudioApp() {
     }
     return m;
   }, [state]);
+  const webMcp = useWebMcp(searchIndexRef, (nodeId) => metadataByNodeId.get(nodeId)?.tags ?? []);
 
   const writableFolders = useMemo(
     () => getWritableFolders(flattened.projections),
@@ -840,6 +842,7 @@ function StudioApp() {
           settings={state.settings}
           folders={flattened.projections.filter((projection) => projection.isFolder)}
           promptApiStatus={promptApiStatus}
+          webMcp={webMcp}
           busy={busy}
           onRefreshPromptApiStatus={refreshPromptApiStatus}
           onSaveSettings={async (next: AppSettings) => {

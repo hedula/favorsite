@@ -8,6 +8,7 @@ import { DEFAULT_UI_PREFS, applyUiPrefs, loadUiPrefs, saveUiPrefs, type UiPrefs 
 import { loadGenericAiConfig, parseGenericAiEndpoint } from '@/core/generic-ai';
 import { GenericAiSettings } from './GenericAiSettings';
 import { McpSettings } from './McpSettings';
+import type { WebMcpState } from '../useWebMcp';
 import {
   IconHistory,
   IconShield,
@@ -19,6 +20,7 @@ interface SettingsViewProps {
   settings: AppSettings;
   folders: BookmarkProjection[];
   promptApiStatus: PromptApiStatus | null;
+  webMcp?: WebMcpState;
   busy: boolean;
   onRefreshPromptApiStatus: () => Promise<void>;
   onSaveSettings: (settings: AppSettings) => Promise<void>;
@@ -29,6 +31,7 @@ export function SettingsView({
   settings,
   folders,
   promptApiStatus,
+  webMcp,
   busy,
   onRefreshPromptApiStatus,
   onSaveSettings,
@@ -285,6 +288,45 @@ export function SettingsView({
       <GenericAiSettings onChanged={() => void refreshPublicOrigins()} />
 
       <McpSettings folders={folders} />
+
+      <section className="section-box" aria-labelledby="settings-webmcp">
+        <div className="section-title-group">
+          <h2 id="settings-webmcp" className="section-title">WebMCP（實驗性）</h2>
+          <span className={`wf-badge ${webMcp?.status === 'registered' ? 'ok-solid' : webMcp?.status === 'error' ? 'warn' : ''}`}>
+            {webMcp?.status === 'registered'
+              ? '已註冊'
+              : webMcp?.status === 'error'
+                ? '註冊失敗'
+                : webMcp?.status === 'registering'
+                  ? '註冊中'
+                  : webMcp?.support === 'unsupported'
+                    ? '瀏覽器不支援'
+                    : '關閉'}
+          </span>
+        </div>
+        <p className="wf-muted" style={{ margin: 0 }}>
+          讓瀏覽器內建的 AI 代理在這個工作台頁面開著時，呼叫唯讀工具 <code>search_bookmarks</code> 搜尋你的書籤（標題、網址、資料夾、標籤）。
+          不能修改書籤；關掉工作台或取消勾選就會移除。這是原型，用來確認代理能否看到擴充功能頁面上的工具。
+        </p>
+        <label className="choice-inline" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={uiPrefs.webMcpEnabled}
+            onChange={(e) => void updateUiPrefs({ webMcpEnabled: e.target.checked })}
+          />
+          在工作台頁面提供 WebMCP 搜尋工具
+        </label>
+        {uiPrefs.webMcpEnabled && webMcp?.support === 'unsupported' && (
+          <div className="wf-banner warn" role="status">
+            <span>這個 Chrome 沒有 <code>document.modelContext</code>。WebMCP 仍在 origin trial，需要較新版本的 Chrome 並開啟對應實驗功能。</span>
+          </div>
+        )}
+        {webMcp?.status === 'error' && (
+          <div className="wf-banner danger" role="alert">
+            <span>註冊失敗：{webMcp.error}</span>
+          </div>
+        )}
+      </section>
 
       <section className="section-box">
         <div className="section-title-group">

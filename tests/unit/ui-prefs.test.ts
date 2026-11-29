@@ -12,8 +12,11 @@ describe('ui prefs', () => {
       actionTarget: 'popup',
       bookmarkView: 'grid',
       captureOnBookmark: true,
+      webMcpEnabled: false,
     });
     expect(normalizeUiPrefs({ captureOnBookmark: false }).captureOnBookmark).toBe(false);
+    expect(normalizeUiPrefs({ webMcpEnabled: 'yes' }).webMcpEnabled).toBe(false);
+    expect(normalizeUiPrefs({ webMcpEnabled: true }).webMcpEnabled).toBe(true);
   });
 
   it('removes data-theme for system so the media query decides', () => {

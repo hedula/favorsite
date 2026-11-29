@@ -47,6 +47,10 @@ Favorsite 只在以下情況連線，而且都由你主動觸發：
 - 一旦資料交給 AI 客戶端，後續處理（例如送到該服務的雲端）依該服務的隱私權政策辦理。開啟前請先確認你接受。
 - 你可以隨時停用或刪除連線，並解除安裝橋接程式。
 
+### 4a. 瀏覽器內建 AI 代理（WebMCP，實驗性，預設關閉）
+
+你可以在設定中開啟 WebMCP。開啟後，只要全頁工作台開著，瀏覽器內建的 AI 代理就能呼叫唯讀工具 `search_bookmarks`，取得符合查詢的書籤標題、網址、資料夾路徑與標籤（每次最多 25 筆）。這個工具無法修改或刪除書籤。代理取得結果後如何處理，依該瀏覽器或 AI 服務的政策辦理。關閉設定或關掉工作台，工具就會移除。
+
 ### 5. 匯出與備份
 
 只有在你按下匯出時，Favorsite 才會產生含書籤與標籤的 JSON 備份檔，並存到你選擇的位置。Favorsite 不會自動上傳或傳送備份。
@@ -116,6 +120,10 @@ You may install an optional local bridge so that MCP-capable apps such as ChatGP
 - Data passes through Chrome Native Messaging to the bridge program on your own computer. Access is read-only, so clients cannot modify or delete bookmarks.
 - Once data reaches an AI client, that client's own privacy policy governs what happens next, including whether it is sent to that client's cloud service. Review it before you enable a connection.
 - You can disable or delete a connection at any time and uninstall the bridge.
+
+### 4a. In-browser AI agents (WebMCP, experimental, off by default)
+
+You can turn on WebMCP in Settings. While the full-page studio is open, a browser's built-in AI agent can then call the read-only tool `search_bookmarks` and receive the titles, URLs, folder paths, and tags of matching bookmarks (up to 25 per call). The tool cannot change or delete bookmarks. What the agent does with the results is governed by that browser's or AI service's own policy. Turning the setting off or closing the studio removes the tool.
 
 ### 5. Export and backup
 
