@@ -1,3 +1,4 @@
+import type { MovePlan } from './library-tree';
 import type { RestoreBackupResult } from './backup';
 import type { BatchLinkCheckResult } from './link-checker';
 import {
@@ -54,6 +55,11 @@ export type StudioMessage =
         beforeSiblingId?: string;
         afterSiblingId?: string;
       };
+    }
+  | {
+      /** Moves bookmarks and folders into one folder as a single undoable job. */
+      type: 'MOVE_NODES';
+      payload: { nodeIds: string[]; toParentId: string };
     }
   | {
       type: 'REMOVE_BOOKMARK';
@@ -225,6 +231,10 @@ export function validateStudioMessage(message: unknown): string | null {
         isOptStr(p.afterSiblingId)
         ? null
         : bad;
+    case 'MOVE_NODES':
+      return isObj(p) && isStrArray(p.nodeIds, 5000) && (p.nodeIds as string[]).length > 0 && isStr(p.toParentId)
+        ? null
+        : bad;
     case 'REMOVE_BOOKMARK':
       return isObj(p) && isStr(p.nodeId) && (p.recursive === undefined || typeof p.recursive === 'boolean')
         ? null
@@ -314,6 +324,7 @@ export type MessageResponseMap = KnowledgeResponseMap & {
   CREATE_BOOKMARK: { nodeId: string };
   UPDATE_BOOKMARK: { nodeId: string };
   MOVE_BOOKMARK: { nodeId: string };
+  MOVE_NODES: { job: ExecutionJob | null; moved: number; skipped: MovePlan['skipped'] };
   REMOVE_BOOKMARK: { snapshotId: string; job?: ExecutionJob };
   UPDATE_TAGS: { nodeId: string; tags: string[] };
   CREATE_PLAN: OrganizePlan;

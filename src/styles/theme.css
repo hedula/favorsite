@@ -637,26 +637,14 @@ code {
   justify-content: space-between;
 }
 
-/* 1440px default 3-pane workspace matching Stitch chrome_bookmarks_2 */
+/* Two columns: tree list | AI panel (decision 01e; the 248px folder sidebar is gone) */
 .workspace-grid {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--agent-width);
+  grid-template-columns: minmax(0, 1fr) var(--agent-width);
   gap: var(--space-4);
   align-items: start;
 }
 
-.pane-left {
-  background: transparent;
-  border-radius: var(--radius-lg);
-  padding: 0 0 var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  position: sticky;
-  top: 72px;
-  max-height: calc(100vh - 88px);
-  overflow-y: auto;
-}
 
 .pane-center {
   display: flex;
@@ -675,67 +663,19 @@ code {
   overflow-y: auto;
 }
 
-/* Folder Tree */
 .tree-section-title {
   font: var(--text-label);
   color: var(--ink-muted);
   padding: 4px 10px;
 }
 
-.nav-item {
-  width: 100%;
-  justify-content: space-between;
-  text-align: left;
-  background: transparent;
-  border-color: transparent;
-  color: var(--ink);
-  padding: 0 10px;
-  min-height: var(--control-md);
-  border-radius: var(--radius-md);
-  font: var(--text-body-sm);
-}
 
-.nav-item:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
 
-.nav-item[aria-current="true"] {
-  background: var(--surface-selected);
-  color: var(--ink);
-  font-weight: 600;
-}
 
-.nav-item-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
 
-.tree-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: var(--radius-md);
-  padding: 2px 8px 2px 4px;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
 
-.tree-row:hover {
-  background: var(--surface-hover);
-}
 
-.tree-row.selected {
-  background: var(--surface-selected);
-  color: var(--ink);
-  font-weight: 600;
-}
 
-.tree-row.drag-over {
-  outline: 2px dashed var(--accent);
-  outline-offset: -2px;
-  background: var(--surface-selected);
-}
 
 .tree-toggle {
   width: 22px;
@@ -748,29 +688,8 @@ code {
   font-size: 11px;
 }
 
-.tree-label-btn {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  background: transparent;
-  border-color: transparent;
-  color: inherit;
-  padding: 3px 4px;
-  min-height: var(--control-sm);
-  text-align: left;
-  overflow: hidden;
-  gap: 6px;
-}
 
-.tree-label-btn:hover {
-  background: transparent;
-}
 
-.tree-label-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* Center bookmark list */
 .list-toolbar {
@@ -1128,23 +1047,7 @@ code {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pane-left {
-    display: none;
-    position: fixed;
-    left: 12px;
-    top: 124px;
-    bottom: 12px;
-    width: 290px;
-    max-height: none;
-    z-index: var(--z-drawer);
-    box-shadow: var(--shadow-lg);
-    background: var(--surface);
-    padding: var(--space-3);
-  }
 
-  .pane-left.open {
-    display: flex;
-  }
 
   .pane-right {
     display: none;
@@ -1211,7 +1114,6 @@ code {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pane-left,
   .pane-center,
   .pane-right {
     display: none;
@@ -1219,7 +1121,6 @@ code {
     max-height: none;
   }
 
-  .pane-left.mobile-active,
   .pane-center.mobile-active,
   .pane-right.mobile-active {
     display: flex;
@@ -1870,4 +1771,213 @@ a.btn-link:hover {
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   font-size: 0.85em;
+}
+
+/* Library tree (decision 01e): folders and bookmarks in one list */
+.tree-list .bookmark-row {
+  align-items: center;
+  padding-left: calc(var(--space-2) + var(--depth, 0) * 20px);
+  gap: var(--space-2);
+  cursor: default;
+}
+
+.tree-list .bookmark-main {
+  gap: 0;
+}
+
+.tree-list .bookmark-icon-tile {
+  width: 24px;
+  height: 24px;
+}
+
+.tree-chevron {
+  display: inline-flex;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.tree-chevron.open {
+  transform: rotate(90deg);
+}
+
+.tree-folder-count {
+  font: var(--text-caption);
+  color: var(--ink-muted);
+}
+
+/* Row actions sit on the right and appear on hover, keyboard focus, or selection */
+.tree-actions {
+  margin: 0 0 0 auto;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.tree-list .bookmark-row:hover .tree-actions,
+.tree-list .bookmark-row:focus-within .tree-actions,
+.tree-list .bookmark-row.selected .tree-actions,
+.tree-list .bookmark-row.active .tree-actions {
+  opacity: 1;
+}
+
+.tree-toggle-spacer {
+  width: 22px;
+  min-width: 22px;
+}
+
+.tree-toggle:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.tree-check {
+  margin: 0;
+}
+
+.bookmark-row.selected {
+  background: var(--surface-selected);
+}
+
+.bookmark-row.selected.active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.bookmark-row.folder-row .bookmark-title-btn {
+  font-weight: 600;
+}
+
+.bookmark-card.selected {
+  border-color: var(--accent);
+}
+
+.tree-heading-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tree-toolbar-actions,
+.tree-selection-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.tree-move-picker {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.tree-move-picker select {
+  max-width: 100%;
+}
+
+.tree-empty {
+  padding: 20px;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  min-height: var(--control-sm);
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+  font: var(--text-label);
+}
+
+.filter-pill .filter-count {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-pill.warn .filter-count {
+  color: var(--warning);
+}
+
+.filter-pill.danger .filter-count {
+  color: var(--danger);
+}
+
+.filter-pill[aria-pressed="true"] {
+  background: var(--surface-selected);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.filter-pill[aria-pressed="true"] .filter-count {
+  color: inherit;
+}
+
+.duplicate-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.duplicate-group-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.duplicate-group-key {
+  word-break: break-all;
+}
+
+/* Drag image: "N 項" next to the cursor; kept off-screen until used */
+.drag-count {
+  position: fixed;
+  top: -100px;
+  left: -100px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--text-label);
+  pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+  /* No hover on touch-sized layouts: a selected, active or focused row shows its actions under the title. */
+  .tree-list .bookmark-row {
+    flex-wrap: wrap;
+  }
+
+  .tree-list .bookmark-main {
+    flex-basis: 0;
+  }
+
+  .tree-actions {
+    display: none;
+    opacity: 1;
+    flex-wrap: wrap;
+    width: 100%;
+    padding-left: calc(22px + 13px + 24px + var(--space-2) * 3);
+  }
+
+  .tree-list .bookmark-row:focus-within .tree-actions,
+  .tree-list .bookmark-row.selected .tree-actions,
+  .tree-list .bookmark-row.active .tree-actions {
+    display: flex;
+  }
+}
+
+@media (max-width: 639px) {
+  .tree-list .bookmark-row {
+    padding-left: calc(var(--space-2) + var(--depth, 0) * 12px);
+  }
 }

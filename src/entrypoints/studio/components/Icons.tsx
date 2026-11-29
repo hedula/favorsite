@@ -166,3 +166,12 @@ export function IconTrash({ size = 14 }: IconProps) {
     </svg>
   );
 }
+
+/** Points right; rotate 90° for "expanded". */
+export function IconChevron({ size = 16 }: IconProps) {
+  return (
+    <svg {...baseProps(size)}>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}

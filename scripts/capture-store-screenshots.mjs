@@ -6,7 +6,7 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 
 const ext = path.resolve('.output/chrome-mv3');
-const out = path.resolve('docs/store/assets');
+const out = path.resolve(process.env.SHOTS_OUT ?? 'docs/store/assets');
 fs.mkdirSync(out, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'favorsite-shots-'));
 const ctx = await chromium.launchPersistentContext(dir, {
@@ -18,7 +18,7 @@ const shot = async (page, name, { keepRight = false } = {}) => {
   if (await close.isVisible()) await close.click();
   await page.evaluate((keep) => {
     window.scrollTo(0, 0);
-    const panes = keep ? '.pane-left, .pane-center' : '.pane-left, .pane-center, .pane-right';
+    const panes = keep ? '.pane-center' : '.pane-center, .pane-right';
     for (const el of document.querySelectorAll(panes)) el.scrollTop = 0;
   }, keepRight);
   await page.waitForTimeout(200);
@@ -68,8 +68,8 @@ try {
   const dismiss = page.getByRole('button', { name: '知道了' });
   if (await dismiss.isVisible()) await dismiss.click();
 
-  // 1. Workspace
-  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  // 1. Workspace (the library is one tree; "只看" focuses a folder)
+  await page.getByRole('button', { name: '只看 Inbox' }).click();
   await page.getByText('Queues 批次與重試設定').waitFor();
   await page.waitForTimeout(300);
   await shot(page, 'screenshot-1-workspace.png');
@@ -82,12 +82,14 @@ try {
   await page.getByRole('button', { name: '取消方案' }).click();
 
   // 3. Duplicates
-  await page.locator('.pane-left').getByText('重複書籤').click();
+  await page.getByRole('button', { name: '← 全部書籤' }).click();
+  await page.locator('.filter-pill', { hasText: '重複' }).click();
   await page.waitForTimeout(400);
   await shot(page, 'screenshot-3-duplicates.png');
 
   // 4. Apply + history with undo
-  await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+  await page.locator('.filter-pill', { hasText: '全部' }).click();
+  await page.getByRole('button', { name: '只看 Inbox' }).click();
   await generatePlan(page);
   await page.getByRole('button', { name: /確認套用/ }).click();
   await page.getByText(/整理完成：已套用/).waitFor();

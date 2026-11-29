@@ -45,8 +45,9 @@ import {
   PENDING_LINK_KEY,
   type EntryApis,
 } from '@/core/entry-shortcuts';
+import { planSelectionMove } from '@/core/library-tree';
 import { applyActionTarget, loadUiPrefs, normalizeUiPrefs, UI_PREFS_KEY, type ActionTarget } from '@/core/ui-prefs';
-import type { BookmarkApiAdapter, BookmarkMetadata, OrganizePlan, Snapshot } from '@/core/types';
+import type { BookmarkApiAdapter, BookmarkMetadata, OrganizePlan, PlanScope, Snapshot } from '@/core/types';
 
 // Ephemeral guard ONLY to tell whether a 'running'/'restoring' job is live in THIS SW turn
 // vs orphaned by a terminated SW (persisted truth remains in IndexedDB).
@@ -339,6 +340,75 @@ async function handleStudioMessage(
       });
       await notifyBookmarkChange('moved');
       return { ok: true, data: { nodeId } };
+    }
+
+    case 'MOVE_NODES': {
+      const { nodeIds, toParentId } = message.payload;
+      const { flattened } = await refreshProjections();
+      const decided = planSelectionMove(nodeIds, toParentId, flattened.byId);
+      if (decided.error) return { ok: false, error: decided.error };
+      if (decided.moveIds.length === 0) {
+        return { ok: true, data: { job: null, moved: 0, skipped: decided.skipped } };
+      }
+      const dest = flattened.byId.get(toParentId)!;
+      const movedNodes = decided.moveIds.map((id) => flattened.byId.get(id)!);
+      const scope: PlanScope = {
+        type: 'selection',
+        bookmarkIds: movedNodes.filter((n) => !n.isFolder).map((n) => n.nodeId),
+        targetFolderIds: [
+          ...new Set([toParentId, ...movedNodes.map((n) => n.parentId), ...movedNodes.filter((n) => n.isFolder).map((n) => n.nodeId)]),
+        ],
+      };
+      const now = Date.now();
+      const snapshot: Snapshot = {
+        snapshotId: makeSnapshotId(),
+        schemaVersion: 1,
+        profileKey,
+        createdAt: now,
+        reason: 'manual',
+        label: `搬移前快照：${movedNodes.length} 項至「${dest.title}」`,
+        scope,
+        nodes: extractSnapshotNodes(flattened, scope),
+        metadata: await defaultStore.getAllMetadata(profileKey),
+      };
+      const plan: OrganizePlan = {
+        planId: `plan_${snapshot.snapshotId}`,
+        profileKey,
+        revision: 1,
+        snapshotId: snapshot.snapshotId,
+        scope,
+        scopeFingerprint: computeScopeFingerprint(flattened, scope),
+        instruction: `搬移 ${movedNodes.length} 項至「${dest.path || dest.title}」`,
+        source: 'manual',
+        operations: movedNodes.map((n, i) => ({
+          opId: `move_${i + 1}`,
+          type: 'moveBookmark' as const,
+          enabled: true,
+          reason: '手動搬移',
+          nodeId: n.nodeId,
+          bookmarkTitle: n.title,
+          bookmarkUrl: n.url,
+          fromParentId: n.parentId,
+          fromIndex: n.index,
+          fromPath: flattened.byId.get(n.parentId)?.path ?? '',
+          toParentId,
+          toPath: dest.path || dest.title,
+        })),
+        status: 'draft',
+        warnings: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await defaultStore.saveSnapshot(snapshot);
+      await defaultStore.savePlan(plan);
+      try {
+        const job = await applyApprovedPlan({ adapter, store: defaultStore, plan, approvedRevision: plan.revision });
+        const settings = await defaultStore.getSettings(profileKey);
+        await defaultStore.pruneSnapshots(profileKey, settings.backupRetentionCount).catch(() => {});
+        return { ok: true, data: { job, moved: job.completedCount, skipped: decided.skipped } };
+      } finally {
+        await notifyBookmarkChange('nodes_moved');
+      }
     }
 
     case 'REMOVE_BOOKMARK': {

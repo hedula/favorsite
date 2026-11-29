@@ -44,8 +44,10 @@ test.describe('Favorsite Studio a11y & responsive (P2 regressions)', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`chrome-extension://${extensionId}/studio.html`);
       await page.waitForSelector('.bookmark-row');
-      await page.locator('.pane-left').getByText('Inbox').first().click();
-      await expect(page.locator(`#row-up-${seeded.ids[1]}`)).toBeVisible();
+      // Focus the Inbox folder (keyboard path for the tree's double-click)
+      await page.getByRole('button', { name: '只看 Inbox' }).click();
+      await expect(page.locator('#bookmark-list-heading')).toContainText('Inbox');
+      await expect(page.locator(`#row-up-${seeded.ids[1]}`)).toBeAttached();
 
       const activeId = (p: Page) =>
         p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
@@ -92,10 +94,12 @@ test.describe('Favorsite Studio a11y & responsive (P2 regressions)', () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('.pane-right.open')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /開啟明細\/整理抽屜/ })).toBeFocused();
-      await page.getByRole('button', { name: /開啟資料夾導覽/ }).click();
-      await expect(page.locator('.pane-left.open')).toBeVisible();
-      await page.locator('.drawer-scrim').click({ position: { x: 700, y: 900 } });
-      await expect(page.locator('.pane-left.open')).toHaveCount(0);
+      await toggle.click();
+      await expect(page.locator('.pane-right.open')).toBeVisible();
+      await page.locator('.drawer-scrim').click({ position: { x: 20, y: 900 } });
+      await expect(page.locator('.pane-right.open')).toHaveCount(0);
+      // Decision 01e: the folder drawer is gone at 768px
+      await expect(page.getByRole('button', { name: /資料夾導覽/ })).toHaveCount(0);
 
       // 390px: pane switcher is a button group (no orphan tablist), banner button stays one line
       await page.setViewportSize({ width: 390, height: 844 });
@@ -107,7 +111,7 @@ test.describe('Favorsite Studio a11y & responsive (P2 regressions)', () => {
 
       // History tables stack at 390px with no horizontal overflow (needs at least one job)
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.locator('.pane-left').getByText('Inbox').first().click();
+      await expect(page.locator('#bookmark-list-heading')).toContainText('Inbox');
       await page.locator('#org-mode').selectOption('rule');
       await page.getByRole('button', { name: '產生整理預覽方案' }).click();
       await page.getByRole('button', { name: /確認套用/ }).click();

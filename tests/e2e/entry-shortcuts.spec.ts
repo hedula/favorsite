@@ -34,7 +34,8 @@ test('manifest declares contextMenus and the side panel command; menus are regis
   expect(manifest.commands['open-side-panel'].suggested_key.default).toBe('Alt+Shift+F');
 
   // contextMenus has no getter; update() rejects for an id that was never created.
-  const registered = await sw.evaluate(async () => {
+  // Menus are created in runtime.onInstalled, which can finish after the worker is up: wait for them.
+  const readMenus = () => sw.evaluate(async () => {
     const ids = ['favorsite-save-page', 'favorsite-save-link', 'favorsite-open-studio'];
     const out: Record<string, boolean> = {};
     for (const id of ids) {
@@ -49,7 +50,7 @@ test('manifest declares contextMenus and the side panel command; menus are regis
     );
     return out;
   });
-  expect(registered).toEqual({
+  await expect.poll(readMenus).toEqual({
     'favorsite-save-page': true,
     'favorsite-save-link': true,
     'favorsite-open-studio': true,

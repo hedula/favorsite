@@ -47,8 +47,20 @@ import type {
   OrganizePlan,
   PlanScope,
 } from '@/core/types';
-import { BookmarkList } from './components/BookmarkList';
-import { FolderTree, type SmartViewType } from './components/FolderTree';
+import {
+  buildVisibleRows,
+  computeFilterMatches,
+  countInScope,
+  describeMoveSkips,
+  EMPTY_SELECTION,
+  isWithin,
+  LIBRARY_FILTERS,
+  pruneSelection,
+  selectionBookmarkIds,
+  type LibraryFilter,
+  type SelectionState,
+} from '@/core/library-tree';
+import { LibraryTree } from './components/LibraryTree';
 import { HistoryBackupView } from './components/HistoryBackupView';
 import { IconSearch, IconShield } from './components/Icons';
 import { InspectorPanel, type RightPaneMode } from './components/InspectorPanel';
@@ -61,7 +73,7 @@ import '@/styles/theme.css';
 bootUiPrefs();
 
 type StudioTab = 'workspace' | 'knowledge' | 'history' | 'settings';
-type MobilePane = 'folders' | 'list' | 'inspector';
+type MobilePane = 'list' | 'inspector';
 
 const EXPANDED_STORAGE_KEY = 'favorsite_expanded_folders_v1';
 
@@ -93,14 +105,14 @@ function StudioApp() {
   const [state, setState] = useState<BootstrapState | null>(null);
   const [backgroundUpdateRequired, setBackgroundUpdateRequired] = useState(false);
   const [activeTab, setActiveTab] = useState<StudioTab>('workspace');
-  const [smartView, setSmartView] = useState<SmartViewType>('all');
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<LibraryFilter>('all');
+  // Double-click "聚焦": show only this folder's contents.
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     loadExpandedIds(),
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<SelectionState>(EMPTY_SELECTION);
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
 
   const [rightMode, setRightMode] = useState<RightPaneMode>('organize');
@@ -109,7 +121,6 @@ function StudioApp() {
   const [lastAppliedJob, setLastAppliedJob] = useState<ExecutionJob | null>(null);
 
   // Responsive drawer / pane states for 768px & 390px
-  const [tabletLeftOpen, setTabletLeftOpen] = useState(false);
   const [tabletRightOpen, setTabletRightOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>('list');
 
@@ -131,7 +142,6 @@ function StudioApp() {
   const searchIndexRef = useRef(new BookmarkSearchIndex());
   const shellRef = useRef<HTMLDivElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
-  const leftToggleRef = useRef<HTMLButtonElement | null>(null);
   const rightToggleRef = useRef<HTMLButtonElement | null>(null);
   const promptPoolRef = useRef(new PromptApiSessionPool());
   const aiAbortRef = useRef<AbortController | null>(null);
@@ -252,14 +262,6 @@ function StudioApp() {
     [flattened],
   );
 
-  const untaggedBookmarks = useMemo(
-    () =>
-      flattened.projections.filter(
-        (p) => !p.isFolder && (metadataByNodeId.get(p.nodeId)?.tags.length ?? 0) === 0,
-      ),
-    [flattened, metadataByNodeId],
-  );
-
   const deadLinkBookmarks = useMemo(
     () =>
       flattened.projections.filter(
@@ -275,41 +277,71 @@ function StudioApp() {
     [flattened, metadataByNodeId],
   );
 
-  const visibleItems = useMemo(() => {
-    const q = searchQuery.trim();
-    if (q) {
-      return searchIndexRef.current.search({
-        query: q,
-        folderId: smartView === 'folder' && selectedFolderId ? selectedFolderId : undefined,
-      });
-    }
+  const filterMatches = useMemo(
+    () =>
+      computeFilterMatches({
+        projections: flattened.projections,
+        byId: flattened.byId,
+        duplicateIds: new Set(duplicateGroups.flatMap((g) => g.nodeIds)),
+        deadLinkIds: new Set(deadLinkBookmarks.map((b) => b.nodeId)),
+      }),
+    [flattened, duplicateGroups, deadLinkBookmarks],
+  );
 
-    if (smartView === 'folder' && selectedFolderId) {
-      return flattened.childrenByParent.get(selectedFolderId) ?? [];
+  // A focused folder that disappeared (moved away, deleted) drops back to the whole library.
+  const focusFolder = focusId ? flattened.byId.get(focusId) ?? null : null;
+  useEffect(() => {
+    if (state && focusId && !flattened.byId.has(focusId)) setFocusId(null);
+  }, [state, focusId, flattened]);
+
+  useEffect(() => {
+    setSelection((prev) => pruneSelection(prev, flattened.byId));
+  }, [flattened]);
+
+  /** Ids passing the active filter and search, or null when nothing narrows the tree. */
+  const matchIds = useMemo<Set<string> | null>(() => {
+    const q = searchQuery.trim();
+    const byFilter = filter === 'all' ? null : filterMatches[filter];
+    if (!q) return byFilter;
+    const hits = searchIndexRef.current.search({ query: q, folderId: focusId ?? undefined });
+    const out = new Set<string>();
+    for (const hit of hits) if (!byFilter || byFilter.has(hit.nodeId)) out.add(hit.nodeId);
+    return out;
+  }, [searchQuery, filter, filterMatches, focusId, state]);
+
+  const treeRows = useMemo(
+    () =>
+      buildVisibleRows({
+        source: flattened,
+        expandedIds,
+        focusId: focusFolder ? focusFolder.nodeId : null,
+        matchIds,
+      }),
+    [flattened, expandedIds, focusFolder, matchIds],
+  );
+
+  const filterCounts = useMemo(() => {
+    const out = {} as Record<LibraryFilter, number>;
+    for (const f of LIBRARY_FILTERS) out[f] = countInScope(filterMatches[f], flattened.byId, focusId);
+    return out;
+  }, [filterMatches, flattened, focusId]);
+
+  /** Bookmarks the current view covers: focused folder, narrowed by filter and search. */
+  const scopeBookmarks = useMemo(() => {
+    const ids = matchIds ?? filterMatches.all;
+    const out: BookmarkProjection[] = [];
+    for (const id of ids) {
+      const node = flattened.byId.get(id);
+      if (node && !node.isFolder && (!focusId || isWithin(id, focusId, flattened.byId))) out.push(node);
     }
-    if (smartView === 'recent') {
-      return flattened.projections
-        .filter((p) => !p.isFolder)
-        .sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0));
-    }
-    if (smartView === 'untagged') {
-      return untaggedBookmarks;
-    }
-    if (smartView === 'deadlinks') {
-      return deadLinkBookmarks;
-    }
-    if (smartView === 'duplicates') {
-      return [];
-    }
-    return flattened.projections.filter((p) => !p.isFolder);
-  }, [
-    searchQuery,
-    smartView,
-    selectedFolderId,
-    flattened,
-    untaggedBookmarks,
-    deadLinkBookmarks,
-  ]);
+    return out;
+  }, [matchIds, filterMatches, flattened, focusId]);
+
+  /** Selected bookmarks plus bookmarks inside selected folders (AI scope, link checks). */
+  const selectedIds = useMemo(
+    () => new Set(selectionBookmarkIds(selection.ids, flattened)),
+    [selection, flattened],
+  );
 
   const isPlanStale = useMemo(() => {
     if (!activePlan || !state) return false;
@@ -317,9 +349,10 @@ function StudioApp() {
     return liveFp !== activePlan.scopeFingerprint;
   }, [activePlan, state, flattened]);
 
-  const selectedFolder = selectedFolderId
-    ? flattened.byId.get(selectedFolderId) ?? null
-    : null;
+  const singleSelectedFolder =
+    selection.ids.size === 1 ? flattened.byId.get([...selection.ids][0]) : undefined;
+  const selectedFolder =
+    focusFolder ?? (singleSelectedFolder?.isFolder ? singleSelectedFolder : null);
 
   const defaultParentId =
     selectedFolder?.canAddChild
@@ -328,11 +361,9 @@ function StudioApp() {
 
   const activeNode = activeNodeId ? flattened.byId.get(activeNodeId) ?? null : null;
 
-  const toggleExpand = (folderId: string) => {
+  const updateExpanded = (fn: (prev: Set<string>) => Set<string>) => {
     setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(folderId)) next.delete(folderId);
-      else next.add(folderId);
+      const next = fn(prev);
       try {
         localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify([...next]));
       } catch {
@@ -342,22 +373,59 @@ function StudioApp() {
     });
   };
 
+  const toggleExpand = (folderId: string) =>
+    updateExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+
+  /** Drag, "移至" and batch moves: one undoable job, then open the destination and clear the selection. */
+  const handleMoveNodes = async (nodeIds: string[], toParentId: string) => {
+    const dest = flattened.byId.get(toParentId);
+    const result = await runAction(() =>
+      sendStudioMessage({ type: 'MOVE_NODES', payload: { nodeIds, toParentId } }),
+    );
+    if (!result) return;
+    const skippedNote = result.skipped.length > 0 ? `略過：${describeMoveSkips(result.skipped)}。` : '';
+    if (result.moved > 0) {
+      updateExpanded((prev) => {
+        const next = new Set(prev);
+        let id: string | undefined = toParentId;
+        while (id && id !== '0') {
+          next.add(id);
+          id = flattened.byId.get(id)?.parentId;
+        }
+        return next;
+      });
+      setSelection(EMPTY_SELECTION);
+    }
+    const paused = result.job && result.job.status !== 'completed';
+    setBanner({
+      kind: result.moved > 0 && !paused ? 'ok' : 'warn',
+      text:
+        result.moved > 0
+          ? `已將 ${result.moved} 項移到「${dest?.path || dest?.title || '資料夾'}」。${skippedNote}${paused ? result.job?.conflicts[0]?.message ?? '' : ''}`
+          : `沒有搬移任何項目。${skippedNote}`,
+      restoreJobId: result.moved > 0 && result.job ? result.job.jobId : undefined,
+    });
+  };
+
   // 768px drawers: Escape (or the scrim) closes them and returns focus to the toggle
   const closeDrawers = useCallback(() => {
-    if (tabletLeftOpen) leftToggleRef.current?.focus();
-    else if (tabletRightOpen) rightToggleRef.current?.focus();
-    setTabletLeftOpen(false);
+    if (tabletRightOpen) rightToggleRef.current?.focus();
     setTabletRightOpen(false);
-  }, [tabletLeftOpen, tabletRightOpen]);
+  }, [tabletRightOpen]);
 
   useEffect(() => {
-    if (!tabletLeftOpen && !tabletRightOpen) return;
+    if (!tabletRightOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDrawers();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [tabletLeftOpen, tabletRightOpen, closeDrawers]);
+  }, [tabletRightOpen, closeDrawers]);
 
   const runAction = async <T,>(
     fn: () => Promise<T>,
@@ -391,7 +459,7 @@ function StudioApp() {
       }
     }
     if (removedIds.size > 0) {
-      setSelectedIds((ids) => new Set([...ids].filter((id) => !removedIds.has(id))));
+      setSelection((prev) => ({ ...prev, ids: new Set([...prev.ids].filter((id) => !removedIds.has(id))) }));
       setActiveNodeId((id) => id && removedIds.has(id) ? null : id);
     }
 
@@ -451,79 +519,6 @@ function StudioApp() {
       text: job.conflicts.length > 0
         ? `復原完成，但有 ${job.conflicts.length} 筆因後續修改保留現狀。`
         : '已完整復原此批次的所有書籤與標籤變更。',
-    });
-  };
-
-  const handleToggleSelect = (nodeId: string, shiftKey: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (shiftKey && lastSelectedId) {
-        const ids = visibleItems.filter((i) => !i.isFolder).map((i) => i.nodeId);
-        const a = ids.indexOf(lastSelectedId);
-        const b = ids.indexOf(nodeId);
-        if (a !== -1 && b !== -1) {
-          const [start, end] = a < b ? [a, b] : [b, a];
-          for (let i = start; i <= end; i++) next.add(ids[i]);
-          return next;
-        }
-      }
-      if (next.has(nodeId)) next.delete(nodeId);
-      else next.add(nodeId);
-      return next;
-    });
-    setLastSelectedId(nodeId);
-  };
-
-  const handleBatchMovePreview = async (targetFolderId: string) => {
-    const dest = flattened.byId.get(targetFolderId);
-    if (!dest || selectedIds.size === 0) return;
-    await runAction(async () => {
-      const scope: PlanScope = {
-        type: 'selection',
-        bookmarkIds: Array.from(selectedIds),
-        targetFolderIds: [targetFolderId],
-      };
-      // Create a manual move plan via rule engine base or explicit draft
-      const plan = await sendStudioMessage({
-        type: 'CREATE_PLAN',
-        payload: {
-          scope,
-          instruction: `批次搬移 ${selectedIds.size} 筆書籤至「${dest.path || dest.title}」`,
-          mode: 'rule',
-          baseParentId: targetFolderId,
-        },
-      });
-      // Replace operations with direct move operations to targetFolderId
-      const ops = Array.from(selectedIds)
-        .map((id) => flattened.byId.get(id))
-        .filter((n): n is BookmarkProjection => Boolean(n && !n.isFolder && n.writable && n.parentId !== targetFolderId))
-        .map((n, idx) => ({
-          opId: `op_batch_${idx + 1}`,
-          type: 'moveBookmark' as const,
-          enabled: true,
-          reason: `手動批次搬移至「${dest.title}」`,
-          nodeId: n.nodeId,
-          bookmarkTitle: n.title,
-          bookmarkUrl: n.url,
-          fromParentId: n.parentId,
-          fromIndex: n.index,
-          fromPath: flattened.byId.get(n.parentId)?.path ?? '',
-          toParentId: targetFolderId,
-          toPath: dest.path || dest.title,
-        }));
-
-      const manualPlan: OrganizePlan = {
-        ...plan,
-        source: 'manual',
-        operations: ops,
-        revision: plan.revision + 1,
-        updatedAt: Date.now(),
-      };
-      await sendStudioMessage({ type: 'SAVE_PLAN', payload: { plan: manualPlan } });
-      setActivePlan(manualPlan);
-      setRightMode('organize');
-      setTabletRightOpen(true);
-      setMobilePane('inspector');
     });
   };
 
@@ -776,7 +771,7 @@ function StudioApp() {
       ) : activeTab === 'knowledge' ? (
         <KnowledgeView
           folders={flattened.projections.filter((projection) => projection.isFolder)}
-          initialFolderId={selectedFolderId}
+          initialFolderId={focusId}
         />
       ) : activeTab === 'history' ? (
         <HistoryBackupView
@@ -862,26 +857,11 @@ function StudioApp() {
           {/* 768px Tablet drawer bar */}
           <div className="tablet-drawer-bar">
             <button
-              ref={leftToggleRef}
-              type="button"
-              className="sm"
-              aria-expanded={tabletLeftOpen}
-              onClick={() => {
-                setTabletLeftOpen((v) => !v);
-                setTabletRightOpen(false);
-              }}
-            >
-              {tabletLeftOpen ? '收合資料夾導覽' : '開啟資料夾導覽'}
-            </button>
-            <button
               ref={rightToggleRef}
               type="button"
               className="sm"
               aria-expanded={tabletRightOpen}
-              onClick={() => {
-                setTabletRightOpen((v) => !v);
-                setTabletLeftOpen(false);
-              }}
+              onClick={() => setTabletRightOpen((v) => !v)}
             >
               {tabletRightOpen ? '收合明細/整理抽屜' : '開啟明細/整理抽屜'}
             </button>
@@ -891,17 +871,10 @@ function StudioApp() {
           <div className="mobile-pane-tabs" role="group" aria-label="窄版畫面切換">
             <button
               type="button"
-              aria-pressed={mobilePane === 'folders'}
-              onClick={() => setMobilePane('folders')}
-            >
-              資料夾
-            </button>
-            <button
-              type="button"
               aria-pressed={mobilePane === 'list'}
               onClick={() => setMobilePane('list')}
             >
-              列表 ({visibleItems.length})
+              書籤 ({scopeBookmarks.length})
             </button>
             <button
               type="button"
@@ -912,116 +885,59 @@ function StudioApp() {
             </button>
           </div>
 
-          {(tabletLeftOpen || tabletRightOpen) && (
+          {tabletRightOpen && (
             <div className="drawer-scrim" aria-hidden="true" onClick={closeDrawers} />
           )}
 
           <div className="workspace-grid">
-            <aside
-              className={`pane-left ${tabletLeftOpen ? 'open' : ''} ${mobilePane === 'folders' ? 'mobile-active' : ''}`}
-            >
-              <FolderTree
-                projections={flattened.projections}
-                childrenByParent={flattened.childrenByParent}
-                smartView={smartView}
-                selectedFolderId={selectedFolderId}
-                expandedIds={expandedIds}
-                duplicateCount={duplicateGroups.length}
-                untaggedCount={untaggedBookmarks.length}
-                deadLinkCount={deadLinkBookmarks.length}
-                onSelectSmartView={(view) => {
-                  setSmartView(view);
-                  setSelectedFolderId(null);
-                  setSelectedIds(new Set());
-                  setTabletLeftOpen(false);
-                  setMobilePane('list');
-                }}
-                onSelectFolder={(folderId) => {
-                  setSmartView('folder');
-                  setSelectedFolderId(folderId);
-                  setSelectedIds(new Set());
-                  setTabletLeftOpen(false);
-                  setMobilePane('list');
-                }}
-                onToggleExpand={toggleExpand}
-                onDropBookmarkOnFolder={(nodeId, folderId) => {
-                  void runAction(
-                    () =>
-                      sendStudioMessage({
-                        type: 'MOVE_BOOKMARK',
-                        payload: { nodeId, toParentId: folderId },
-                      }),
-                    '已移動至目標資料夾。',
-                  );
-                }}
-                onDeleteEmptyFolder={(folder) => {
-                  if (!window.confirm(`確定要移除空資料夾「${folder.title}」？將保留快照。`)) {
-                    return;
-                  }
-                  void runAction(
-                    () =>
-                      sendStudioMessage({
-                        type: 'REMOVE_BOOKMARK',
-                        payload: { nodeId: folder.nodeId },
-                      }),
-                    `已移除空資料夾「${folder.title}」（已保存快照）。`,
-                  );
-                }}
-              />
-            </aside>
-
             <main
               className={`pane-center ${mobilePane === 'list' ? 'mobile-active' : ''}`}
             >
-              <BookmarkList
-                items={visibleItems}
-                allById={flattened.byId}
-                writableFolders={writableFolders}
+              <LibraryTree
+                source={flattened}
+                rows={treeRows}
                 metadataByNodeId={metadataByNodeId}
-                smartView={smartView}
-                selectedFolder={selectedFolder}
-                duplicateGroups={duplicateGroups}
-                selectedIds={selectedIds}
+                writableFolders={writableFolders}
+                duplicateGroups={
+                  focusId
+                    ? duplicateGroups.filter((g) => g.nodeIds.some((id) => isWithin(id, focusId, flattened.byId)))
+                    : duplicateGroups
+                }
+                filter={filter}
+                filterCounts={filterCounts}
+                scopeBookmarkCount={scopeBookmarks.length}
+                focusFolder={focusFolder}
+                selection={selection}
                 activeNodeId={activeNodeId}
                 searchQuery={searchQuery}
                 busy={busy}
-                onToggleSelect={handleToggleSelect}
-                onSelectAll={() => {
-                  setSelectedIds(
-                    new Set(
-                      visibleItems
-                        .filter((i) => !i.isFolder && i.writable)
-                        .map((i) => i.nodeId),
-                    ),
-                  );
+                onFilterChange={(next) => {
+                  setFilter(next);
+                  setSelection(EMPTY_SELECTION);
                 }}
-                onClearSelection={() => setSelectedIds(new Set())}
+                onToggleExpand={toggleExpand}
+                onCollapseAll={() => updateExpanded(() => new Set())}
+                onFocusFolder={(folderId) => {
+                  setFocusId(folderId);
+                  setSelection(EMPTY_SELECTION);
+                  if (folderId) setActiveNodeId(folderId);
+                }}
+                onSelectionChange={setSelection}
                 onActivateNode={(nodeId) => {
-                  const target = flattened.byId.get(nodeId);
-                  if (target?.isFolder) {
-                    setSmartView('folder');
-                    setSelectedFolderId(nodeId);
-                    setActiveNodeId(nodeId);
-                  } else {
-                    setActiveNodeId(nodeId);
-                    setRightMode('inspect');
-                    setTabletRightOpen(true);
-                    setMobilePane('inspector');
-                  }
+                  setActiveNodeId(nodeId);
+                  setRightMode('inspect');
+                  setTabletRightOpen(true);
+                  setMobilePane('inspector');
                 }}
-                onMoveItem={(nodeId, toParentId, opts) => {
+                onMoveNodes={(ids, toParentId) => void handleMoveNodes(ids, toParentId)}
+                onReorder={(nodeId, toParentId, opts) => {
                   void runAction(
                     () =>
                       sendStudioMessage({
                         type: 'MOVE_BOOKMARK',
-                        payload: {
-                          nodeId,
-                          toParentId,
-                          desiredFinalIndex: opts?.desiredFinalIndex,
-                          beforeSiblingId: opts?.beforeSiblingId,
-                        },
+                        payload: { nodeId, toParentId, ...opts },
                       }),
-                    '已更新書籤位置。',
+                    '已更新位置。',
                   );
                 }}
                 onDeleteItem={(node) => void handleDeleteNode(node)}
@@ -1043,10 +959,9 @@ function StudioApp() {
                       ? Array.from(selectedIds)
                           .map((id) => flattened.byId.get(id))
                           .filter((n): n is BookmarkProjection => Boolean(n))
-                      : visibleItems;
+                      : scopeBookmarks;
                   handleCheckLinks(targets);
                 }}
-                onBatchMove={(destId) => void handleBatchMovePreview(destId)}
                 onDeleteDuplicates={() =>
                   void handleDeleteDuplicates({ type: 'all', targetFolderIds: [] })
                 }

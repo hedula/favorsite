@@ -99,8 +99,8 @@ test.describe('Favorsite MV3 Extension E2E (Real Chromium Profile)', () => {
         await dismissBtn.click();
       }
 
-      // Navigate into Inbox folder
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+      // Focus the Inbox folder (decision 01e: the folder sidebar became a tree; "只看" narrows to one folder)
+      await page.getByRole('button', { name: '只看 Inbox' }).click();
       await expect(page.getByText('Cloudflare Workers KV Docs')).toBeVisible();
       await expect(page.getByText('Cloudflare R2 Storage Guide')).toBeVisible();
 
@@ -213,7 +213,7 @@ test.describe('Favorsite MV3 Extension E2E (Real Chromium Profile)', () => {
       });
 
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click();
+      await expect(page.locator('#bookmark-list-heading')).toContainText('Inbox');
       await page.getByRole('button', { name: '整理此範圍' }).click();
       await page.getByLabel('整理指令').fill('依 KV、R2 分類');
       await page.getByRole('button', { name: '產生整理預覽方案' }).click();

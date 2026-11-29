@@ -55,7 +55,7 @@ test.describe('Duplicate bookmark cleanup (real Chromium profile)', () => {
       expect(JSON.parse(fs.readFileSync((await download.path())!, 'utf8')).schemaVersion).toBe(1);
 
       // The instruction deletes only in-scope exact copies, even with Transformers.js selected.
-      await page.locator('.pane-left').getByText('Inbox').first().click();
+      await page.getByRole('button', { name: '只看 Inbox' }).click();
       await page.getByRole('button', { name: '移除重複書籤' }).click();
       await expect(page.locator('#org-instruction')).toHaveValue('移除重複書籤，每組只保留一筆');
       await page.locator('#org-mode').selectOption('transformers-js');
@@ -67,7 +67,10 @@ test.describe('Duplicate bookmark cleanup (real Chromium profile)', () => {
       expect(await countCopies()).toBe(2);
 
       // The duplicates view deletes the remaining exact copy across the profile.
-      await page.locator('.pane-left').getByText('重複書籤').click();
+      // Inside a focused folder the list offers no profile-wide bulk delete.
+      await page.locator('.filter-pill', { hasText: '重複' }).click();
+      await expect(page.locator('.pane-center').getByRole('button', { name: '刪除重複書籤' })).toHaveCount(0);
+      await page.getByRole('button', { name: '← 全部書籤' }).click();
       const listDelete = page.locator('.pane-center').getByRole('button', { name: '刪除重複書籤' });
       await listDelete.click();
       await expect.poll(countCopies).toBe(1);
@@ -86,7 +89,8 @@ test.describe('Duplicate bookmark cleanup (real Chromium profile)', () => {
       await expect(page.getByText(/已完整復原/)).toBeVisible();
       expect(await countCopies()).toBe(2);
 
-      await page.locator('.pane-left').getByText('Inbox').first().click();
+      await page.locator('.filter-pill', { hasText: '全部' }).click();
+      await page.getByRole('button', { name: '只看 Inbox' }).click();
       await page.getByRole('button', { name: '刪除 Test single', exact: true }).click();
       await expect(page.getByText('已刪除 1 筆書籤，已備份。')).toBeVisible();
       const countSingle = () => sw.evaluate(async (url) => (await chrome.bookmarks.search({ url })).length, seeded.singleUrl);

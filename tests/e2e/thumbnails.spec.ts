@@ -92,12 +92,15 @@ test.describe('Screenshot previews (real Chromium profile)', () => {
       // Grid: two screenshots and one placeholder; the choice survives a reload.
       await studio.bringToFront();
       await studio.reload();
-      await studio.getByRole('button', { name: 'Inbox', exact: true }).click();
+      // Decision 01e: the grid is offered only while one folder is focused.
+      await studio.getByRole('button', { name: '只看 Inbox' }).waitFor({ state: 'attached' });
+      await expect(studio.getByRole('button', { name: '格狀' })).toHaveCount(0);
+      await studio.getByRole('button', { name: '只看 Inbox' }).click();
       await studio.getByRole('button', { name: '格狀' }).click();
       await expect(studio.locator('.bookmark-card .thumb-img')).toHaveCount(2);
       await expect(studio.locator('.bookmark-card .thumb-fallback')).toHaveCount(1);
       await studio.reload();
-      await studio.getByRole('button', { name: 'Inbox', exact: true }).click();
+      await studio.getByRole('button', { name: '只看 Inbox' }).click();
       await expect(studio.getByRole('button', { name: '格狀' })).toHaveAttribute('aria-pressed', 'true');
 
       // Space opens the preview without activating the title; arrows step; Space closes.
